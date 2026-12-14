@@ -21,12 +21,11 @@ jobs:
         run: |
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          if compgen -G "source/patch/part*" > /dev/null; then
-            cat source/patch/part* | base64 --decode | xz -dc | tar -xf - -C .
-          fi
-          if compgen -G "source/patch2/part*" > /dev/null; then
-            cat source/patch2/part* | base64 --decode | xz -dc | tar -xf - -C .
-          fi
+          for patch in source/patch source/patch2 source/patch3; do
+            if compgen -G "$patch/part*" > /dev/null; then
+              cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
+            fi
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,16 +40,31 @@ jobs:
           gradle-version: '8.9'
       - name: Unit tests, lint and APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --max-workers=2 --no-parallel --stacktrace
-      - name: Prepare release asset
-        run: cp app/build/outputs/apk/debug/app-debug.apk "Goofish-Lite-${GITHUB_REF_NAME#release/}-debug.apk"
-      - name: Publish GitHub pre-release
+      - name: Prepare release asset and checksum
+        run: |
+          TAG="${GITHUB_REF_NAME#release/}"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          ASSET="Goofish-Lite-$TAG-debug.apk"
+          cp "$APK" "$ASSET"
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f1)"
+          cp "docs/releases/$TAG.md" "$RUNNER_TEMP/release-notes.md"
+          printf '\n## APK 校验\n\nSHA-256：`%s`\n' "$SHA256" >> "$RUNNER_TEMP/release-notes.md"
+      - name: Publish or update GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME#release/}"
-          gh release create "$TAG" "Goofish-Lite-$TAG-debug.apk" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Goofish Lite $TAG" \
-            --prerelease \
-            --target "$GITHUB_SHA" \
-            --notes-file "docs/releases/$TAG.md"
+          ASSET="Goofish-Lite-$TAG-debug.apk"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Goofish Lite $TAG" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$TAG" "$ASSET" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Goofish Lite $TAG" \
+              --prerelease \
+              --target "$GITHUB_SHA" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi

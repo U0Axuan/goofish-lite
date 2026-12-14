@@ -24,12 +24,11 @@ jobs:
         run: |
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          if compgen -G "source/patch/part*" > /dev/null; then
-            cat source/patch/part* | base64 --decode | xz -dc | tar -xf - -C .
-          fi
-          if compgen -G "source/patch2/part*" > /dev/null; then
-            cat source/patch2/part* | base64 --decode | xz -dc | tar -xf - -C .
-          fi
+          for patch in source/patch source/patch2 source/patch3; do
+            if compgen -G "$patch/part*" > /dev/null; then
+              cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
+            fi
+          done
       - name: Package editable Android source snapshot
         run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4
