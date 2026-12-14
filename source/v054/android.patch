@@ -1,0 +1,313 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 3247556..9df46d1 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,8 +13,8 @@ android {
+         applicationId = "io.github.u0axuan.goofishlite"
+         minSdk = 30
+         targetSdk = 37
+-        versionCode = 9
+-        versionName = "0.5.3"
++        versionCode = 10
++        versionName = "0.5.4"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+diff --git a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+index 3138365..785d289 100644
+--- a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
++++ b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+@@ -87,4 +87,13 @@ class ProductUiTest {
+         rule.onNodeWithTag("search-grid").performScrollToIndex(1)
+         rule.onNodeWithText("输入商品、品牌或型号开始搜索。").assertExists()
+     }
++
++    @Test fun editingQueryDoesNotReportEmptyResultsBeforeSubmit() {
++        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
++        rule.setContent { MaterialTheme { SearchScreen(repo,null,onContactSeller={}) } }
++        rule.onNodeWithTag("search-input").performTextInput("耳机")
++        rule.onNodeWithTag("search-grid").performScrollToIndex(1)
++        rule.onNodeWithText("点击搜索或按键盘搜索键查看结果。").assertExists()
++        rule.onNodeWithText("没有找到匹配商品，试试其他关键词。").assertDoesNotExist()
++    }
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 5f0b33e..2e7a4f4 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -7,6 +7,8 @@
+     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+ 
+     <application
++        android:icon="@mipmap/ic_launcher"
++        android:roundIcon="@mipmap/ic_launcher"
+         android:allowBackup="false"
+         android:label="@string/app_name"
+         android:supportsRtl="true"
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+index 22a49d9..ab1f9fb 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+@@ -78,6 +78,9 @@ fun HomeScreen(
+     var favoriteVersion by remember { mutableIntStateOf(0) }
+     val quality by repository.local.qualityFilter.collectAsState()
+     val visibleItems = remember(items, quality) { items.filterNot { quality.hides(it) } }
++    val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
++        repository.local.favorites().mapTo(hashSetOf()) { it.id }
++    }
+     val gridState = rememberLazyStaggeredGridState()
+     val scope = rememberCoroutineScope()
+ 
+@@ -234,10 +237,10 @@ fun HomeScreen(
+                 if (error.isNotBlank()) item(key = "home-error", span = StaggeredGridItemSpan.FullLine) {
+                     Column(Modifier.fillMaxWidth()) {
+                         Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+-                        TextButton(onClick = { scope.launch { fetchFirstPage() } }) { Text("重新加载") }
++                        TextButton(onClick = { refreshFeed() }) { Text("重新加载") }
+                     }
+                 }
+-                if (visibleItems.isEmpty()) item(key = "home-empty", span = StaggeredGridItemSpan.FullLine) {
++                if (visibleItems.isEmpty() && error.isBlank()) item(key = "home-empty", span = StaggeredGridItemSpan.FullLine) {
+                     Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                         if (loading || refreshing) CircularProgressIndicator()
+                         else {
+@@ -248,7 +251,7 @@ fun HomeScreen(
+                     }
+                 }
+                 items(visibleItems, key = { it.id }) { item ->
+-                    ProductGridCard(item = item, isFavorite = remember(favoriteVersion,item.id) { repository.local.isFavorite(item.id) },
++                    ProductGridCard(item = item, isFavorite = item.id in favoriteIds,
+                         onClick = { selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
+                 }
+                 if (visibleItems.isNotEmpty() && (hasMore || loadingMore || loadMoreError.isNotBlank())) {
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+index 5e16a58..3bcb74f 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+@@ -68,6 +68,7 @@ fun SearchScreen(
+     onContactSeller: (GoofishItem) -> Unit,
+     modifier: Modifier = Modifier
+ ) {
++    var submitted by remember { mutableStateOf("") }
+     var query by rememberSaveable { mutableStateOf("") }
+     var items by remember { mutableStateOf(emptyList<GoofishItem>()) }
+     var history by remember { mutableStateOf(repository.local.searchHistory()) }
+@@ -89,6 +90,9 @@ fun SearchScreen(
+     var favoriteVersion by remember { mutableIntStateOf(0) }
+     val quality by repository.local.qualityFilter.collectAsState()
+     val visibleItems = remember(items, quality) { items.filterNot { quality.hides(it) } }
++    val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
++        repository.local.favorites().mapTo(hashSetOf()) { it.id }
++    }
+     val gridState = rememberLazyStaggeredGridState()
+     val scope = rememberCoroutineScope()
+ 
+@@ -96,8 +100,14 @@ fun SearchScreen(
+         val keyword = query.trim()
+         if (keyword.isBlank() || loading) return
+         val targetPage = if (reset) 1 else page + 1
++        if (!reset && (keyword != submitted || !hasMore)) return
++        loading = true
++        if (reset) {
++            submitted = keyword
++            items = emptyList()
++            hasMore = false
++        }
+         scope.launch {
+-            loading = true
+             error = ""
+             runCatching {
+                 repository.api.search(
+@@ -147,7 +157,15 @@ fun SearchScreen(
+             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+         val focusManager = LocalFocusManager.current
+         OutlinedTextField(
+-            value = query, onValueChange = { query = it },
++            value = query, onValueChange = {
++                query = it
++                if (it.trim() != submitted) {
++                    submitted = ""
++                    error = ""
++                    items = emptyList()
++                    hasMore = false
++                }
++            }, readOnly = loading,
+             modifier = Modifier.fillMaxWidth().testTag("search-input"), singleLine = true,
+             placeholder = { Text(stringResource(io.github.u0axuan.goofishlite.R.string.search_hint)) },
+             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+@@ -157,6 +175,17 @@ fun SearchScreen(
+         )
+         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+             Box(Modifier.weight(1f)) { QualityFilterBar(repository.local, quality, items.size - visibleItems.size) }
++            if (minPrice.isNotBlank() || maxPrice.isNotBlank() || publishDays.isNotBlank() || quickFilters.isNotEmpty() || sortField.isNotBlank()) {
++                TextButton(enabled = !loading, onClick = {
++                    minPrice = ""
++                    maxPrice = ""
++                    publishDays = ""
++                    quickFilters = emptySet()
++                    sortField = ""
++                    sortValue = ""
++                    runSearch()
++                }) { Text("重置筛选") }
++            }
+             TextButton(onClick = { historyDialog = true }, enabled = !loading) { Text("历史") }
+         }
+ 
+@@ -165,6 +194,7 @@ fun SearchScreen(
+             horizontalArrangement = Arrangement.spacedBy(8.dp)
+         ) {
+             FilterChip(
++                enabled = !loading,
+                 selected = sortField.isBlank(),
+                 onClick = {
+                     sortField = ""
+@@ -174,6 +204,7 @@ fun SearchScreen(
+                 label = { Text("综合") }
+             )
+             FilterChip(
++                enabled = !loading,
+                 selected = sortField == "create",
+                 onClick = {
+                     sortField = "create"
+@@ -183,6 +214,7 @@ fun SearchScreen(
+                 label = { Text("最新发布") }
+             )
+             FilterChip(
++                enabled = !loading,
+                 selected = sortField == "price",
+                 onClick = {
+                     sortField = "price"
+@@ -192,7 +224,7 @@ fun SearchScreen(
+                 label = { Text("展示价排序") }
+             )
+             AssistChip(
+-                onClick = { priceDialogVisible = true },
++                enabled = !loading, onClick = { priceDialogVisible = true },
+                 label = {
+                     Text(
+                         if (minPrice.isNotBlank() || maxPrice.isNotBlank()) {
+@@ -202,6 +234,7 @@ fun SearchScreen(
+                 }
+             )
+             FilterChip(
++                enabled = !loading,
+                 selected = publishDays == "7",
+                 onClick = {
+                     publishDays = if (publishDays == "7") "" else "7"
+@@ -210,6 +243,7 @@ fun SearchScreen(
+                 label = { Text("7 天内") }
+             )
+             FilterChip(
++                enabled = !loading,
+                 selected = "filterPersonal" in quickFilters,
+                 onClick = {
+                     quickFilters = if ("filterPersonal" in quickFilters) quickFilters - "filterPersonal" else quickFilters + "filterPersonal"
+@@ -218,6 +252,7 @@ fun SearchScreen(
+                 label = { Text("个人闲置") }
+             )
+             FilterChip(
++                enabled = !loading,
+                 selected = "filterFreePostage" in quickFilters,
+                 onClick = {
+                     quickFilters = if ("filterFreePostage" in quickFilters) quickFilters - "filterFreePostage" else quickFilters + "filterFreePostage"
+@@ -261,6 +296,7 @@ fun SearchScreen(
+                             }
+                             error.isNotBlank() -> TextButton(onClick = { runSearch(true) }) { Text("重试搜索") }
+                             query.isBlank() -> EmptyState(message = "输入商品、品牌或型号开始搜索。")
++                            submitted.isBlank() -> EmptyState(message = "点击搜索或按键盘搜索键查看结果。")
+                             else -> EmptyState(message = "没有找到匹配商品，试试其他关键词。")
+                         }
+                     }
+@@ -268,7 +304,7 @@ fun SearchScreen(
+             }
+         } else {
+             items(visibleItems, key = { it.id }) { item ->
+-                ProductGridCard(item = item, isFavorite = remember(favoriteVersion,item.id) { repository.local.isFavorite(item.id) },
++                ProductGridCard(item = item, isFavorite = item.id in favoriteIds,
+                     onClick = { selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
+             }
+             if (hasMore) item(key = "search-more", span = StaggeredGridItemSpan.FullLine) {
+@@ -311,25 +347,27 @@ fun SearchScreen(
+             dismissButton = { TextButton(onClick = { clearHistoryDialog = false }) { Text("取消") } })
+     }
+     if (priceDialogVisible) {
++        var draftMin by remember { mutableStateOf(minPrice) }
++        var draftMax by remember { mutableStateOf(maxPrice) }
+         AlertDialog(
+             onDismissRequest = { priceDialogVisible = false },
+             title = { Text("价格区间") },
+             text = {
+                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                     OutlinedTextField(
+-                        value = minPrice,
+-                        onValueChange = { minPrice = it.filter { char -> char.isDigit() }.take(8) },
++                        value = draftMin,
++                        onValueChange = { draftMin = it.filter { char -> char.isDigit() }.take(8) },
+                         label = { Text("最低价（元）") },
+                         singleLine = true
+                     )
+                     OutlinedTextField(
+-                        value = maxPrice,
+-                        onValueChange = { maxPrice = it.filter { char -> char.isDigit() }.take(8) },
++                        value = draftMax,
++                        onValueChange = { draftMax = it.filter { char -> char.isDigit() }.take(8) },
+                         label = { Text("最高价（元，不限可留空）") },
+                         singleLine = true
+                     )
+-                    if (minPrice.isNotBlank() && maxPrice.isNotBlank() &&
+-                        (minPrice.toLongOrNull() ?: 0L) > (maxPrice.toLongOrNull() ?: 0L)
++                    if (draftMin.isNotBlank() && draftMax.isNotBlank() &&
++                        (draftMin.toLongOrNull() ?: 0L) > (draftMax.toLongOrNull() ?: 0L)
+                     ) {
+                         Text("最高价不能低于最低价。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                     }
+@@ -338,9 +376,11 @@ fun SearchScreen(
+             confirmButton = {
+                 TextButton(
+                     onClick = {
+-                        if (minPrice.isBlank() || maxPrice.isBlank() ||
+-                            (minPrice.toLongOrNull() ?: 0L) <= (maxPrice.toLongOrNull() ?: 0L)
++                        if (draftMin.isBlank() || draftMax.isBlank() ||
++                            (draftMin.toLongOrNull() ?: 0L) <= (draftMax.toLongOrNull() ?: 0L)
+                         ) {
++                            minPrice = draftMin
++                            maxPrice = draftMax
+                             priceDialogVisible = false
+                             runSearch(true)
+                         }
+diff --git a/app/src/main/res/drawable/fish_mark.xml b/app/src/main/res/drawable/fish_mark.xml
+new file mode 100644
+index 0000000..0fc2697
+--- /dev/null
++++ b/app/src/main/res/drawable/fish_mark.xml
+@@ -0,0 +1,9 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
++    <path android:strokeColor="#141414" android:strokeWidth="3.3" android:strokeLineCap="round" android:strokeLineJoin="round"
++        android:pathData="M27,69 C28,35 80,35 81,69 M44,45 C41,38 48,36 50,42 C51,31 62,32 59,42 C65,36 69,41 65,46 M68,54 L60,58 L68,62"/>
++    <path android:strokeColor="#141414" android:strokeWidth="2.1" android:strokeLineJoin="round"
++        android:pathData="M54,58 A9,9 0,1 1,36,58 A9,9 0,1 1,54,58 Z M53,67 L61,67 C60,74 54,74 53,67 Z"/>
++    <path android:fillColor="#141414" android:fillType="evenOdd"
++        android:pathData="M52,58 A4,4.5 0,1 1,44,58 A4,4.5 0,1 1,52,58 Z M50.4,56 A1.2,1.2 0,1 1,48,56 A1.2,1.2 0,1 1,50.4,56 Z"/>
++</vector>
+diff --git a/app/src/main/res/mipmap-anydpi/ic_launcher.xml b/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+new file mode 100644
+index 0000000..f755cf2
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+@@ -0,0 +1,4 @@
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@android:color/white"/>
++    <foreground android:drawable="@drawable/fish_mark"/>
++</adaptive-icon>
+diff --git a/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml b/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
+new file mode 100644
+index 0000000..b48ad6e
+--- /dev/null
++++ b/app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml
+@@ -0,0 +1,5 @@
++<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
++    <background android:drawable="@android:color/white"/>
++    <foreground android:drawable="@drawable/fish_mark"/>
++    <monochrome android:drawable="@drawable/fish_mark"/>
++</adaptive-icon>

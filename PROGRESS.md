@@ -108,3 +108,6 @@
 - 正式版 versionCode 9 / versionName 0.5.3，沿用原应用 ID 和证书；正式版只接收正式更新。
 - 发布增加原公测 APK SHA-256 校验和模拟器 adb install -r 覆盖安装门禁。
 - 当前正式发行构建及 Release 待验证；真机全量验收、原签名长期受保护存储仍未完成。
+
+## 0.5.4
+source/v054/android.patch 在 stable053 后应用。参考 android/compose-samples 的 Jetsnack 列表筛选与 android/nowinandroid 的 UI 状态测试。本地验证补丁及图标 XML。构建、模拟器与覆盖安装结果见 Publish Android Release。

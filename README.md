@@ -1,6 +1,6 @@
 # Goofish Lite
 
-独立运行的 Android 闲鱼轻客户端。当前发行目标 **0.5.3**（首个 GitHub 正式发行版），在发布工作流通过后可下载。
+独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.5.4**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
 
 ## 产品边界
 - Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 17（API 37.1）。
