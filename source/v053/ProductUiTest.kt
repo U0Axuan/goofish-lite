@@ -12,6 +12,10 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.u0axuan.goofishlite.data.repository.GoofishRepository
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.darkColorScheme
 import io.github.u0axuan.goofishlite.data.model.*
 import io.github.u0axuan.goofishlite.ui.screens.*
 import org.junit.Rule
@@ -31,7 +35,7 @@ class ProductUiTest {
             MaterialTheme { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { SkuPricePanel(item,summary) } }
         }
         rule.onNodeWithText("¥9.9–¥2399").assertExists()
-        rule.onNodeWithText("型号：手机整机",useUnmergedTree=true).performClick()
+        rule.onNode(hasText("型号：手机整机") and hasClickAction()).performClick()
         rule.onNodeWithTag("detail-price").assertTextEquals("¥2399")
     }
     @Test fun narrowLargeFontCardMaintainsPriceAndActions() {
@@ -44,8 +48,9 @@ class ProductUiTest {
             }
         }
         rule.onNodeWithText("可能多规格 · 展示价",useUnmergedTree=true).assertExists()
-        rule.onNodeWithContentDescription("在闲鱼打开原商品").assertHasClickAction()
-        rule.onNodeWithContentDescription("收藏").assertHasClickAction()
+        rule.onNodeWithTag("listing-price",useUnmergedTree=true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("在闲鱼打开原商品").performScrollTo().assertIsDisplayed().assertHasClickAction()
+        rule.onNodeWithContentDescription("收藏").assertIsDisplayed().assertHasClickAction()
         val card = rule.onNodeWithTag("narrow-card").fetchSemanticsNode().boundsInRoot
         val price = rule.onNodeWithTag("listing-price",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
         assertTrue(price.left >= card.left - 1 && price.right <= card.right + 1)
@@ -57,5 +62,29 @@ class ProductUiTest {
         rule.setContent { MaterialTheme { SkuPricePanel(item,null) } }
         rule.onNodeWithText("展示价 · 规格未核实").assertExists()
         rule.onNodeWithText("当前接口未返回可核对的规格明细",substring=true).assertExists()
+    }
+    @Test fun actualHomeAndSearchRemainScrollableAtLargeFont() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repo = GoofishRepository(context)
+        var showSearch by mutableStateOf(false)
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    Box(Modifier.width(320.dp).fillMaxHeight()) {
+                        if (showSearch) SearchScreen(repo,null,onContactSeller={})
+                        else HomeScreen(repo,null,onSearchClick={},onPublishClick={},onLoginClick={},onContactSeller={})
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("home-grid").assertIsDisplayed()
+        rule.onNodeWithTag("home-grid").performScrollToIndex(1)
+        rule.onNodeWithText("登录闲鱼").assertIsDisplayed()
+        rule.runOnIdle { showSearch = true }
+        rule.onNodeWithTag("search-grid").assertIsDisplayed()
+        rule.onNodeWithTag("search-input").assertIsDisplayed()
+        rule.onNodeWithTag("search-grid").performScrollToIndex(1)
+        rule.onNodeWithText("输入商品、品牌或型号开始搜索。").assertExists()
     }
 }
