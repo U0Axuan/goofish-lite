@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-0.3.0-beta1 MVP 首轮开发完成，GitHub Actions 已成功完成单元测试、Lint 和 Debug APK 构建，准备发布公开预发布版本。用户已确认 0.2.0-alpha1 二维码登录成功。
+0.3.0-beta1 MVP 已公开发布为 GitHub Pre-release。当前进入新增功能真机验收阶段。用户已确认 0.2.0-alpha1 二维码登录成功。
 
 ## 本轮已完成
 
@@ -24,19 +24,21 @@
 - 编辑商品暂缓：编辑接口是全量覆盖，必须先完整读取 editDetail 并保留原始属性，不能用不完整表单直接提交。
 
 ### 工程与安全
-- 版本升级为 0.3.0-beta1，versionCode 3。
+- 版本：0.3.0-beta1，versionCode 3。
 - 新增 OkHttp WebSocket；MessagePack 使用本机有界解码器，避免新增运行时依赖。
 - 登录 Cookie 继续使用 Android Keystore AES-GCM 本机加密。
 - 新增位置权限仅用于向闲鱼查询发布常用地址；无自有服务端。
 - 发布和下架均设置明确确认步骤；支付、退款、担保交易留在官方 App。
 
-## 构建与验证
+## 构建与发布验收
 
 - 0.2.0-alpha1 真机二维码登录：用户确认成功。
-- 0.3.0-beta1 GitHub Actions Run ID：49240528600，结论 success。
-- app:testDebugUnitTest、app:lintDebug、app:assembleDebug 全部通过。
-- APK 构建产物已生成（GitHub Actions Artifact ID：16728438237，约 15.6 MB）。
-- 本轮新增的闲鱼收藏、IM、发布和下架接口尚未经过真机验证。
+- 0.3.0-beta1 CI Run ID：49240528600，结论 success。
+- 发布 Run ID：49241104846，结论 success。
+- 单元测试、Android Lint 和 Debug APK 构建全部通过。
+- GitHub Pre-release：https://github.com/U0Axuan/goofish-lite/releases/tag/v0.3.0-beta1
+- APK：Goofish-Lite-v0.3.0-beta1-debug.apk，59,204,580 bytes。
+- APK SHA-256：31cdb50703f042c8ae36ee42f6c050a46087fc200054682c9bfe762b2bb04287。
 
 ## 尚未完成 / 风险
 
@@ -49,11 +51,11 @@
 
 ## 下一步
 
-1. 发布 v0.3.0-beta1 GitHub Pre-release。
-2. 安装 Beta，优先验证会话列表、发消息/收消息，再验证远端收藏、我的商品、图片上传、发布和下架。
+1. 安装 v0.3.0-beta1，先验证远端收藏、会话列表和双向文本消息。
+2. 再用自己的测试商品验证图片上传、地址选择、发布和下架；在官方 App 核对结果。
 3. 根据真实接口响应修正字段映射和异常提示。
 4. 再决定是否实现商品编辑和正式签名发布。
 
 ## 安全边界
 
-不收集账号密码，不上传 Cookie，不自动处理验证码，不绕过平台风控。不要把 Cookie、二维码校验参数或 IM accessToken 发给任何人。支付、退款和担保交易继续使用闲鱼官方 App。
+不收集账号密码，不上传 Cookie，不自动处理验证码，不绕过平台风控。不要把 Cookie、二维码校验参数或 IM accessToken 发给任何人。支付、退款和担保交易继续使用官方 App。
