@@ -1,6 +1,6 @@
 # Goofish Lite
 
-独立运行的 Android 闲鱼轻客户端。当前开发版本 **0.5.0-beta1**，首个公开公测版的功能升级版本。
+独立运行的 Android 闲鱼轻客户端。当前发行目标 **0.5.3**（首个 GitHub 正式发行版），在发布工作流通过后可下载。
 
 ## 产品边界
 - Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 17（API 37.1）。
@@ -33,20 +33,20 @@
 - 手机底部 Navigation Bar，宽屏 Navigation Rail。
 - Edge-to-edge、系统 Insets 和键盘 adjustResize 适配。
 - 首页和搜索采用 Lazy Staggered Grid 商品流。
-- Compose BOM 2026.12.00、Kotlin 2.5.0、AGP 9.3.1、Gradle 9.5.0、Android SDK 36。
+- Compose BOM 2026.12.00、Kotlin 2.5.0、AGP 9.3.1、Gradle 9.5.0、Android SDK 37.1。
 
 ## 应用自升级
-- 在「我的 → 版本与更新」中自动检查，也可以手动检查 GitHub 最新公测版。
+- 在「我的 → 版本与更新」中自动检查，也可以手动检查 GitHub 最新正式版。
 - 应用内下载 APK，显示进度；下载完成后校验 GitHub Release 提供的 SHA-256。
 - 安装前再校验 APK 包名、版本号和签名证书，避免安装错误或被替换的安装包。
 - 通过 Android 系统安装程序覆盖升级。首次需要允许 Goofish Lite 安装未知应用；每次安装仍需用户确认，这是 Android 系统安全机制，不支持静默安装。
-- 后续公测版沿用同一个应用 ID 和公测签名，正常情况下可直接覆盖升级，保留应用数据和登录状态。
+- 正式发行及后续版本沿用同一个应用 ID 和现有签名，正常情况下可直接覆盖升级，保留应用数据和登录状态。
 
 ### 从 0.3.0-beta1 迁移
 0.3.0-beta1 是 CI Debug 包，应用 ID 为 `io.github.u0axuan.goofishlite.debug`。0.4.0-beta1 首个公开公测包使用正式应用 ID `io.github.u0axuan.goofishlite`，因此会与旧 Debug 包并存，不需要卸载旧版。两者应用数据相互独立，需要在新公测版中重新扫码登录。确认新版本正常后，再自行卸载旧 Debug 包即可。0.5.0-beta1 沿用 0.4.0-beta1 的正式应用 ID 和公测签名，可直接覆盖升级。
 
-## 测试版说明
-0.5.0-beta1 是公开公测版，不是稳定版。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
+## 正式发行与已知限制
+v0.5.3 是 GitHub 正式发行目标；正式版默认仅接收正式更新，公测版可覆盖升级。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
 
 ## 源码与构建
 源码压缩包以分段 Base64 文件存储，GitHub Actions 会自动恢复源码并执行单元测试、Lint、Debug APK 和签名公测 APK 构建。
@@ -66,10 +66,15 @@ cat source/patch10/part* | base64 --decode | xz -dc | patch -p1 --batch --forwar
 cat source/patch11/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 cat source/patch12/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 cat source/patch13/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
+bash source/fix-material3-imports.sh
+python3 source/v051/apply.py
+python3 source/v052/apply.py
+python3 source/v053/apply.py
+python3 source/stable053/apply.py
 gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease
 ~~~
 
-构建环境：JDK 17、Gradle 8.14.9、Android SDK Platform 37.1 / Build Tools 36.0.0。
+构建环境：JDK 17、Gradle 9.5.0、Android SDK Platform 37.1 / Build Tools 36.0.0。
 
 ## 声明
 本项目为非官方第三方项目，与闲鱼及阿里巴巴集团无关联。请遵守闲鱼服务条款和适用法律法规。不要向他人分享账号 Cookie、二维码登录凭证或设备验证信息。

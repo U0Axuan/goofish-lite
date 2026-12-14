@@ -77,6 +77,8 @@ jobs:
         run: python3 source/v052/apply.py
       - name: Apply v0.5.3 SKU and UI overlay
         run: python3 source/v053/apply.py
+      - name: Apply v0.5.3 stable release identity
+        run: python3 source/stable053/apply.py
       - name: Package editable Android source snapshot
         run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4
