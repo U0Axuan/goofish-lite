@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-0.2.0-alpha1：买家核心功能已完成首轮代码接入，云端构建通过，等待真机验证闲鱼接口。
+0.2.0-alpha1 已作为 GitHub Pre-release 公开发布，APK 已上传。当前进入真机接口验证阶段。
 
 ## 已完成
 
@@ -17,24 +17,25 @@
 - 本机收藏、浏览历史和搜索历史。
 - 搜索结果、收藏页和商品详情的原生 Compose UI。
 - 接口适配全部在 Android 端执行，不需要中间服务器。
-- GitHub Actions 增加可编辑源码快照 Artifact，便于后续持续开发。
+- GitHub Actions 构建与自动预发布流程；自动计算并写入发布 APK 的 SHA-256。
 
-## 构建与测试
+## 构建与发布验收
 
-- GitHub Actions Run #13：2026-12-14，结论 success。
-- 构建命令：:app:testDebugUnitTest、:app:lintDebug、:app:assembleDebug。
+- GitHub Actions Release Run：#15，结论 success。
 - 单元测试：5 项通过，0 失败。
 - Android Lint：0 错误、24 警告；主要包括目标 SDK 提示、依赖版本提示、缺少应用图标、Android 12+ 数据提取规则及未使用字符串资源。
-- Debug APK：58,844,080 bytes。
-- APK SHA-256：7468bc058f46ae3b459a5987b0b796b19557ebcc9a90fcac810af60571f1b102。
-- Actions Artifact ID：16724361141。
+- 公开预发布：v0.2.0-alpha1。
+- 发布地址：https://github.com/U0Axuan/goofish-lite/releases/tag/v0.2.0-alpha1
+- APK：Goofish-Lite-v0.2.0-alpha1-debug.apk，58,844,080 bytes。
+- 发布 APK SHA-256：5eea03a934f4d0006281a71befe25f5caaf4b7b7b53e5be3878107a2d6c20705。
+- 发布工作流：https://github.com/U0Axuan/goofish-lite/actions/runs/49230268773
 
 ## 尚未完成 / 风险
 
 - 二维码登录、搜索和详情接口尚未在用户真机上验证；闲鱼非官方接口可能变化或触发安全验证。
 - 当前远端收藏接口仅完成初步适配，尚未接入界面和验证。
 - 消息会话、实时收发、发布商品和商品管理尚未接入。
-- 当前交付为 Debug 测试包，未签名发布。
+- 当前交付为 Debug 测试包，未签名为正式发行版本。
 
 ## 下一步
 
