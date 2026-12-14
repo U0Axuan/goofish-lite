@@ -37,7 +37,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Unit tests, lint and APK build
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --max-workers=2 --no-parallel --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: goofish-lite-debug-apk
