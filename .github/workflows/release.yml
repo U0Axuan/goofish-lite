@@ -68,6 +68,8 @@ jobs:
           fi
       - name: Apply verified source compatibility fixes
         run: bash source/fix-material3-imports.sh
+      - name: Apply v0.5.1 session and layout overlay
+        run: python3 source/v051/apply.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -105,7 +107,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           grep -Fq 'certificate SHA-256 digest: 6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304' "$RUNNER_TEMP/apk-signature.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='5' versionName='0.5.0-beta1'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='6' versionName='0.5.1-beta1'" "$RUNNER_TEMP/apk-badging.txt"
       - name: Prepare release asset and checksum
         shell: bash
         run: |
