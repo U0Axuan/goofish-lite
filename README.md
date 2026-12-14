@@ -47,7 +47,7 @@
 ~~~bash
 cat source/bundle/part* | base64 --decode > /tmp/goofish-lite-source.tar.gz
 tar -xzf /tmp/goofish-lite-source.tar.gz -C .
-for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7; do
+for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7 source/patch8; do
   if compgen -G "$patch/part*" > /dev/null; then
     cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
   fi
