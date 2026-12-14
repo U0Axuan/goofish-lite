@@ -21,12 +21,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Restore Android project sources
+        shell: bash
         run: |
+          set -euo pipefail
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
           for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5; do
             if compgen -G "$patch/part*" > /dev/null; then
-              cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
+              echo "Validating $patch"
+              archive="$RUNNER_TEMP/${patch##*/}.tar.xz"
+              cat "$patch"/part* | base64 --decode > "$archive"
+              xz -t "$archive"
+              tar -tJf "$archive" >/dev/null
+              tar -xJf "$archive" -C .
             fi
           done
       - name: Package editable Android source snapshot
