@@ -21,7 +21,7 @@ jobs:
         run: |
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          for patch in source/patch source/patch2 source/patch3 source/patch4; do
+          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5; do
             if compgen -G "$patch/part*" > /dev/null; then
               cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
             fi
