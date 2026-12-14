@@ -73,6 +73,8 @@ jobs:
         run: bash source/fix-material3-imports.sh
       - name: Apply v0.5.1 session and layout overlay
         run: python3 source/v051/apply.py
+      - name: Apply v0.5.2 gallery and UI overlay
+        run: python3 source/v052/apply.py
       - name: Package editable Android source snapshot
         run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4
