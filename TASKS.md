@@ -13,6 +13,8 @@
 - [x] 单元测试 5 项通过
 - [x] Android Lint 通过（0 错误，24 警告待处理）
 - [x] 0.2.0-alpha1 Debug APK 构建成功
+- [x] GitHub Pre-release v0.2.0-alpha1 已公开发布并上传 APK
+- [x] 发布流水线自动构建、计算 APK SHA-256 并创建/更新预发布
 - [ ] 真机验证二维码登录及登录态恢复
 - [ ] 真机验证商品搜索、分页和详情接口
 - [ ] 根据真实响应修正字段映射和异常提示
@@ -34,7 +36,7 @@
 - [ ] 修复高优先级 Lint 项（应用图标、数据提取规则）
 - [ ] Android 11 / 15 / 16 设备回归
 - [ ] 大字体、暗色模式、TalkBack 检查
-- [ ] 签名 APK、SHA-256 和 GitHub Release
+- [ ] 正式签名 APK 和稳定版 GitHub Release
 
 ## 明确不做
 - NAS / Docker / 自建服务端
