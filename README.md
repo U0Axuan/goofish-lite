@@ -3,7 +3,7 @@
 独立运行的 Android 闲鱼轻客户端。当前开发版本 **0.5.0-beta1**，首个公开公测版的功能升级版本。
 
 ## 产品边界
-- Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 16（API 36）。
+- Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 17（API 37）。
 - 单 APK，手机直接访问闲鱼服务；不依赖 NAS、电脑、Docker 或自建后端。
 - 登录凭证通过 Android Keystore AES-GCM 加密保存在本机，不上传到 Goofish Lite 自有服务器。
 - 不采集账号密码；二维码登录由用户在闲鱼官方 App 内确认。
@@ -33,7 +33,7 @@
 - 手机底部 Navigation Bar，宽屏 Navigation Rail。
 - Edge-to-edge、系统 Insets 和键盘 adjustResize 适配。
 - 首页和搜索采用 Lazy Staggered Grid 商品流。
-- Compose BOM 2026.12.00、Kotlin 2.5.0、AGP 8.13.2、Gradle 8.14.9、Android SDK 36。
+- Compose BOM 2026.12.00、Kotlin 2.5.0、AGP 9.1.1、Gradle 9.3.1、Android SDK 36。
 
 ## 应用自升级
 - 在「我的 → 版本与更新」中自动检查，也可以手动检查 GitHub 最新公测版。
@@ -64,10 +64,11 @@ done
 cat source/patch9/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 cat source/patch10/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 cat source/patch11/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
+cat source/patch12/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease
 ~~~
 
-构建环境：JDK 17、Gradle 8.14.9、Android SDK Platform 36 / Build Tools 36.0.0。
+构建环境：JDK 17、Gradle 8.14.9、Android SDK Platform 37 / Build Tools 36.0.0。
 
 ## 声明
 本项目为非官方第三方项目，与闲鱼及阿里巴巴集团无关联。请遵守闲鱼服务条款和适用法律法规。不要向他人分享账号 Cookie、二维码登录凭证或设备验证信息。
