@@ -63,6 +63,7 @@ for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch
 done
 cat source/patch9/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 cat source/patch10/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
+cat source/patch11/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
 gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease
 ~~~
 
