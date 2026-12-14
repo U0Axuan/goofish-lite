@@ -26,13 +26,11 @@
 ## P2：质量与真机验收
 - [x] GitHub Actions 自动恢复源码、单元测试、Lint 和 Debug APK 构建
 - [x] 0.3.0-beta1 CI：单元测试、Lint、assembleDebug 全部通过
-- [x] 自动创建/更新 GitHub Pre-release 流水线
-- [ ] 发布 v0.3.0-beta1 GitHub Pre-release
+- [x] v0.3.0-beta1 GitHub Pre-release 已公开发布并上传 APK
 - [ ] 真机验证远端收藏分页
 - [ ] 真机验证会话列表、历史消息、双向文本收发
 - [ ] 真机验证图片上传、地址选择和商品发布
 - [ ] 真机验证下架状态同步
-- [ ] 修复高优先级 Lint 警告（如仍存在）
 - [ ] Android 11 / 15 / 16 回归
 - [ ] 正式签名 APK 与稳定版发布
 
