@@ -77,7 +77,7 @@
 - GitHub Actions 单元测试、Debug/Release Lint 和签名 APK 构建。
 - 首页 Feed、商品编辑接口必须用真实账号和测试商品回归。
 - 0.4.0-beta1 → 0.5.0-beta1 应用内覆盖升级及登录态保留。
-- Android 11 / 15 / 16 真机 UI 与兼容性。
+- Android 11 / 16 / 17 真机 UI 与兼容性。
 
 ### 下一步
 1. 合并功能分支，运行主分支 CI。
