@@ -59,6 +59,13 @@ jobs:
             xz -t "$patch_file"
             xz -dc "$patch_file" | patch -p1 --batch --forward
           fi
+          if compgen -G "source/patch13/part*" > /dev/null; then
+            echo "Validating and applying source/patch13"
+            patch_file="$RUNNER_TEMP/patch13.diff.xz"
+            cat source/patch13/part* | base64 --decode > "$patch_file"
+            xz -t "$patch_file"
+            xz -dc "$patch_file" | patch -p1 --batch --forward
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -85,10 +92,10 @@ jobs:
         with:
           packages: ''
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+        run: sdkmanager --channel=3 "platforms;android-37.1" "build-tools;36.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.5.0'
       - name: Unit tests, lint and signed public-beta APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease --max-workers=2 --no-parallel --stacktrace
       - name: Prepare release asset and checksum
