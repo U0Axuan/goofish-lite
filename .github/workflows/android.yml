@@ -26,7 +26,7 @@ jobs:
           set -euo pipefail
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5; do
+          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6; do
             if compgen -G "$patch/part*" > /dev/null; then
               echo "Validating $patch"
               archive="$RUNNER_TEMP/${patch##*/}.tar.xz"
