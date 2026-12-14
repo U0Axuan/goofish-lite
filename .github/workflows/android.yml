@@ -21,7 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Restore Android project sources
-        run: tar -xzf source/goofish-lite-source.tar.gz -C .
+        run: |
+          cat source/goofish-lite-source.tar.gz.b64.part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
+          tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

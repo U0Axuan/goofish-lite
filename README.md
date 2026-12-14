@@ -12,10 +12,13 @@
 
 ## 源码与构建
 
-首轮源码以压缩包形式提交，便于完整导入。Android CI 会自动解压并执行测试、Lint 和 Debug APK 构建。
+源码压缩包以分段 Base64 文件存储，CI 会自动合并、解码、解压，再执行单元测试、Lint 和 Debug APK 构建。
+
+本地获取源码：
 
 ```bash
-tar -xzf source/goofish-lite-source.tar.gz -C .
+cat source/goofish-lite-source.tar.gz.b64.part* | base64 --decode > /tmp/goofish-lite-source.tar.gz
+tar -xzf /tmp/goofish-lite-source.tar.gz -C .
 gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
