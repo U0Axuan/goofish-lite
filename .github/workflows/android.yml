@@ -24,6 +24,8 @@ jobs:
         run: |
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
+      - name: Package editable Android source snapshot
+        run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,6 +40,10 @@ jobs:
           gradle-version: '8.9'
       - name: Unit tests, lint and APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --max-workers=2 --no-parallel --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goofish-lite-source-snapshot
+          path: ${{ runner.temp }}/goofish-lite-source-snapshot.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: goofish-lite-debug-apk
