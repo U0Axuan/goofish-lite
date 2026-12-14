@@ -29,7 +29,7 @@ class GoofishRepository(context: Context) {
     @Volatile private var activeId = ""
     @Volatile private var loginInProgress = false
     @Volatile private var generation = 0L
-    private var initialized = false
+    @Volatile private var initialized = false
     private var lastCheck = 0L
     @Volatile private var storageFailed = false
 
@@ -68,6 +68,7 @@ class GoofishRepository(context: Context) {
                         }
                         api.updateCookieHeader(stored)
                         activeId = CookieParser.parse(stored)["unb"].orEmpty()
+                        if (activeId.isNotBlank() && _user.value == null) _user.value = UserProfile(userId = activeId, nickname = "闲鱼账号（验证中）")
                     }
                 }
                 if (api.currentCookieHeader().isBlank()) return@withLock _user.value
@@ -78,7 +79,7 @@ class GoofishRepository(context: Context) {
                     if (profile.userId.isBlank() || api.myUserId().isBlank()) throw GoofishApiException("账号信息不完整，请稍后验证。")
                     activeId = api.myUserId()
                     _user.value = profile
-                    try { store.save(api.currentCookieHeader()); storageFailed = false }
+                    try { api.withCookieSnapshot { store.save(it) }; storageFailed = false }
                     catch (_: Exception) { storageFailed = true }
                     _sessionStatus.value = if (storageFailed) "会话有效，但凭证保存失败。" else "会话有效 · 已验证"
                     profile
@@ -136,9 +137,11 @@ class GoofishRepository(context: Context) {
                 val cookie = api.currentCookieHeader()
                 val id = api.myUserId()
                 check(cookie.isNotBlank() && id.isNotBlank()) { "登录接口没有返回有效会话，请重新扫码。" }
-                store.save(cookie)
-                activeId = id
-                loginInProgress = false
+                api.withCookieSnapshot { current ->
+                    store.save(current)
+                    activeId = id
+                    loginInProgress = false
+                }
                 initialized = true
                 lastCheck = SystemClock.elapsedRealtime()
                 storageFailed = false

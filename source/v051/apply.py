@@ -146,3 +146,32 @@ edit(u,('Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(max = 820.
 ('onDismissRequest = onDismiss,\n        properties = DialogProperties','onDismissRequest = { if (!publishing) onDismiss() },\n        properties = DialogProperties'))
 edit("app/build.gradle.kts",("versionCode = 5","versionCode = 6"),('versionName = "0.5.0-beta1"','versionName = "0.5.1-beta1"'))
 print("v0.5.1 overlay applied; all anchors matched")
+
+
+# Keep automatic paging bounded if the quality rules hide a complete page.
+h="ui/screens/HomeScreen.kt"
+edit(h,('    var loadingMore by remember { mutableStateOf(false) }','    var loadingMore by remember { mutableStateOf(false) }\n    var autoPage by remember { mutableStateOf(true) }'),
+('        loading = true\n        error = ""','        loading = true\n        autoPage = true\n        error = ""'),
+('            refreshing = true','            refreshing = true\n            autoPage = true'),
+('                val merged = (items + result.items).distinctBy { it.id }\n                items = merged','                val merged = (items + result.items).distinctBy { it.id }\n                autoPage = merged.count { !quality.hides(it) } > items.count { !quality.hides(it) }\n                items = merged'),
+('LaunchedEffect(visibleItems.size, hasMore, loadingMore, refreshing, loadMoreError, user?.userId)','LaunchedEffect(visibleItems.size, hasMore, loadingMore, refreshing, autoPage, loadMoreError, user?.userId)'),
+('if (user == null || visibleItems.isEmpty() || !hasMore || loadingMore || refreshing || loadMoreError.isNotBlank())','if (user == null || visibleItems.isEmpty() || !hasMore || loadingMore || refreshing || !autoPage || loadMoreError.isNotBlank())'),
+('                    if (loadingMore) {\n                        item(span = StaggeredGridItemSpan.FullLine) {','                    if (hasMore && !autoPage && !loadingMore && loadMoreError.isBlank()) {\n                        item(span = StaggeredGridItemSpan.FullLine) {\n                            TextButton(onClick = { loadMore() }, modifier = Modifier.fillMaxWidth()) { Text("加载更多商品") }\n                        }\n                    }\n                    if (loadingMore) {\n                        item(span = StaggeredGridItemSpan.FullLine) {'))
+r="ui/screens/ProfileScreen.kt"
+edit(r,('        repeat(60) {','        var consecutiveErrors = 0\n        repeat(60) {'),
+('                qrError = "二维码状态暂时无法查询，正在有限重试…"\n                return@repeat','                val failure = result.exceptionOrNull()\n                if (failure is kotlinx.coroutines.CancellationException) throw failure\n                consecutiveErrors++\n                if (failure !is java.io.IOException || consecutiveErrors >= 3) {\n                    qrError = "二维码状态无法查询，请检查网络或刷新二维码。"\n                    return@LaunchedEffect\n                }\n                qrError = "网络暂时不可用，正在有限重试…"\n                return@repeat'),
+('            qrError = ""\n            when (result.getOrThrow()) {','            consecutiveErrors = 0\n            qrError = ""\n            when (result.getOrThrow()) {'))
+# Associate a signed MTop request with the exact session epoch and cookie snapshot.
+a="data/network/GoofishApi.kt"
+f=p/a
+v=f.read_text()
+old='mtopRequestOnce(api, data, version, referer, spmCnt, spmPre, logId)'
+if v.count(old)!=2: raise RuntimeError("MTop call anchors")
+v=v.replace(old,'mtopRequestOnce(api, data, version, referer, spmCnt, spmPre, logId, requestEpoch)')
+f.write_text(v)
+edit(a,('        logId: String\n    ): JSONObject {','        logId: String,\n        expectedEpoch: Long\n    ): JSONObject {'),
+('                "application/x-www-form-urlencoded; charset=UTF-8",\n                referer\n            )','                "application/x-www-form-urlencoded; charset=UTF-8",\n                referer, expectedEpoch\n            )'),
+('        referer: String = "https://passport.goofish.com/"\n    ): String = synchronized(requestLock) {\n        val requestEpoch = synchronized(cookieLock) { cookieEpoch }','        referer: String = "https://passport.goofish.com/",\n        expectedEpoch: Long? = null\n    ): String = synchronized(requestLock) {\n        val (requestEpoch, requestCookie) = synchronized(cookieLock) {\n            if (expectedEpoch != null && expectedEpoch != cookieEpoch) throw GoofishApiException("会话已切换，请重新操作。")\n            cookieEpoch to currentCookieHeader()\n        }'),
+('            val cookieHeader = currentCookieHeader()\n            if (cookieHeader.isNotBlank()) setRequestProperty("Cookie", cookieHeader)','            if (requestCookie.isNotBlank()) setRequestProperty("Cookie", requestCookie)'),
+('    fun clearCookies() = synchronized(cookieLock) { cookieEpoch++; cookies.clear() }','    fun clearCookies() = synchronized(cookieLock) { cookieEpoch++; cookies.clear() }\n\n    fun <T> withCookieSnapshot(block: (String) -> T): T = synchronized(cookieLock) { block(currentCookieHeader()) }'))
+print("v0.5.1 bounded paging, QR retries and session epoch checks applied")
