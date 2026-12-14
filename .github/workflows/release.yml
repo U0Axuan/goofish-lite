@@ -66,6 +66,8 @@ jobs:
             xz -t "$patch_file"
             xz -dc "$patch_file" | patch -p1 --batch --forward
           fi
+      - name: Apply verified source compatibility fixes
+        run: bash source/fix-material3-imports.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -75,19 +77,15 @@ jobs:
         with:
           path: ~/.android/goofish-lite-beta.keystore
           key: goofish-lite-public-beta-signing-v1
-      - name: Create persistent public-beta signing key
+      - name: Require existing public-beta signing identity
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/goofish-lite-beta.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore ~/.android/goofish-lite-beta.keystore \
-              -storepass android -alias goofish-lite-beta -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Goofish Lite Public Beta,O=U0Axuan,C=CN"
-          fi
-          keytool -list -keystore ~/.android/goofish-lite-beta.keystore -storepass android -alias goofish-lite-beta
+          key="$HOME/.android/goofish-lite-beta.keystore"
+          test -f "$key" || { echo "::error::Original beta signing key missing; refusing to rotate it"; exit 1; }
+          actual="$(keytool -exportcert -keystore "$key" -storepass android -alias goofish-lite-beta | sha256sum | cut -d ' ' -f1)"
+          test "$actual" = "6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304" || { echo "::error::Beta signing certificate mismatch"; exit 1; }
+          echo "Existing public-beta certificate verified"
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
@@ -98,6 +96,16 @@ jobs:
           gradle-version: '9.5.0'
       - name: Unit tests, lint and signed public-beta APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease --max-workers=2 --no-parallel --stacktrace
+      - name: Verify signed APK identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/release/app-release.apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -Fq 'certificate SHA-256 digest: 6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304' "$RUNNER_TEMP/apk-signature.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='5' versionName='0.5.0-beta1'" "$RUNNER_TEMP/apk-badging.txt"
       - name: Prepare release asset and checksum
         shell: bash
         run: |

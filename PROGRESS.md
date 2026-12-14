@@ -84,3 +84,8 @@
 2. 修复所有编译、测试和 Lint 问题。
 3. CI 通过后触发 release/v0.5.0-beta1，发布 GitHub Pre-release。
 4. 使用原有 0.4.0-beta1 在应用内升级本版，验证签名、数据和登录态保留。
+
+### 构建恢复断点
+- 2026-12-14：主分支 CI 49267833674 失败，定位为 HomeScreen.kt 和 MessagesScreen.kt 错误导入 PullToRefreshBox。根据 Android 官方 API 修正为 androidx.compose.material3.pulltorefresh.PullToRefreshBox，并保留下拉刷新。
+- CI/Release 增加原有公测证书指纹锁定及 APK 签名校验；缓存缺失或证书不符时停止发布，不自动生成新签名。
+- 本次修复已提交，构建结果和真机验收仍待核实。
