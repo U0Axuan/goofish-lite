@@ -58,3 +58,29 @@
 ## 安全边界
 
 不收集账号密码，不上传 Cookie，不自动处理验证码，不绕过平台风控。不要把 Cookie、二维码校验参数或 IM accessToken 发给任何人。支付、退款和担保交易继续使用官方 App。
+
+
+## v0.5.0-beta1 迭代记录（2026-12-14）
+
+当前状态：**开发实现已提交到功能分支，等待 CI 编译与测试；尚未发布。**
+
+### 已实现
+- 首页接入闲鱼个性化 Feed：mtop.taobao.idlehome.home.webpc.feed，商品瀑布流、下拉刷新、分页和去重。
+- Material 3 / Material 3 Expressive 主题、动态色、深浅色模式、手机底部导航和宽屏 Navigation Rail。
+- Edge-to-edge、系统 Insets、键盘 adjustResize。
+- 搜索改用 Material 3 SearchBar，新增价格区间、7 天内、个人闲置和包邮筛选。
+- 商品编辑读取 editDetail 原始 DTO，只修改标题、描述和售价；图片、类目、SKU、地址、运费等字段保留。
+- 我的商品分页；发布文字草稿自动保存在本机；消息未读角标和会话下拉刷新。
+- 版本升级至 0.5.0-beta1 / versionCode 5，applicationId 与 0.4.0-beta1 保持一致。
+
+### 尚未验证
+- GitHub Actions 单元测试、Debug/Release Lint 和签名 APK 构建。
+- 首页 Feed、商品编辑接口必须用真实账号和测试商品回归。
+- 0.4.0-beta1 → 0.5.0-beta1 应用内覆盖升级及登录态保留。
+- Android 11 / 15 / 16 真机 UI 与兼容性。
+
+### 下一步
+1. 合并功能分支，运行主分支 CI。
+2. 修复所有编译、测试和 Lint 问题。
+3. CI 通过后触发 release/v0.5.0-beta1，发布 GitHub Pre-release。
+4. 使用原有 0.4.0-beta1 在应用内升级本版，验证签名、数据和登录态保留。
