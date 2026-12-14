@@ -6,10 +6,8 @@ on:
     paths:
       - 'source/**'
       - '.github/workflows/android.yml'
-  pull_request:
-    paths:
-      - 'source/**'
-      - '.github/workflows/android.yml'
+  schedule:
+    - cron: '0 0 * * 1,4'
   workflow_dispatch:
 
 permissions:
@@ -26,7 +24,7 @@ jobs:
           set -euo pipefail
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6; do
+          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7; do
             if compgen -G "$patch/part*" > /dev/null; then
               echo "Validating $patch"
               archive="$RUNNER_TEMP/${patch##*/}.tar.xz"
@@ -42,6 +40,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v4
+        id: beta-signing-key
+        with:
+          path: ~/.android/goofish-lite-beta.keystore
+          key: goofish-lite-public-beta-signing-v1
+      - name: Create persistent public-beta signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/goofish-lite-beta.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/goofish-lite-beta.keystore \
+              -storepass android -alias goofish-lite-beta -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Goofish Lite Public Beta,O=U0Axuan,C=CN"
+          fi
+          keytool -list -keystore ~/.android/goofish-lite-beta.keystore -storepass android -alias goofish-lite-beta
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
@@ -50,8 +66,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Unit tests, lint and APK build
+      - name: Unit tests, lint and Debug APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --max-workers=2 --no-parallel --stacktrace
+      - name: Build signed public-beta APK
+        run: gradle :app:lintRelease :app:assembleRelease --max-workers=2 --no-parallel --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: goofish-lite-source-snapshot
@@ -60,6 +78,10 @@ jobs:
         with:
           name: goofish-lite-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goofish-lite-public-beta-apk
+          path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:

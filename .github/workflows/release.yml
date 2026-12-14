@@ -1,4 +1,4 @@
-name: Publish Android Test Release
+name: Publish Android Public Beta
 
 on:
   push:
@@ -18,18 +18,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Restore Android project sources
+        shell: bash
         run: |
+          set -euo pipefail
           cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6; do
+          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7; do
             if compgen -G "$patch/part*" > /dev/null; then
-              cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
+              archive="$RUNNER_TEMP/${patch##*/}.tar.xz"
+              cat "$patch"/part* | base64 --decode > "$archive"
+              xz -t "$archive"
+              tar -xJf "$archive" -C .
             fi
           done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache@v4
+        id: beta-signing-key
+        with:
+          path: ~/.android/goofish-lite-beta.keystore
+          key: goofish-lite-public-beta-signing-v1
+      - name: Create persistent public-beta signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/goofish-lite-beta.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/goofish-lite-beta.keystore \
+              -storepass android -alias goofish-lite-beta -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Goofish Lite Public Beta,O=U0Axuan,C=CN"
+          fi
+          keytool -list -keystore ~/.android/goofish-lite-beta.keystore -storepass android -alias goofish-lite-beta
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
@@ -38,23 +61,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Unit tests, lint and APK build
-        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --max-workers=2 --no-parallel --stacktrace
+      - name: Unit tests, lint and signed public-beta APK build
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease --max-workers=2 --no-parallel --stacktrace
       - name: Prepare release asset and checksum
+        shell: bash
         run: |
+          set -euo pipefail
           TAG="${GITHUB_REF_NAME#release/}"
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          ASSET="Goofish-Lite-$TAG-debug.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          ASSET="Goofish-Lite-$TAG.apk"
           cp "$APK" "$ASSET"
           SHA256="$(sha256sum "$APK" | cut -d ' ' -f1)"
           cp "docs/releases/$TAG.md" "$RUNNER_TEMP/release-notes.md"
           printf '\n## APK 校验\n\nSHA-256：`%s`\n' "$SHA256" >> "$RUNNER_TEMP/release-notes.md"
-      - name: Publish or update GitHub pre-release
+      - name: Publish or update GitHub public beta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           TAG="${GITHUB_REF_NAME#release/}"
-          ASSET="Goofish-Lite-$TAG-debug.apk"
+          ASSET="Goofish-Lite-$TAG.apk"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
