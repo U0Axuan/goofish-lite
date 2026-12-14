@@ -17,7 +17,7 @@
 本地获取源码：
 
 ```bash
-cat source/goofish-lite-source.tar.gz.b64.part* | base64 --decode > /tmp/goofish-lite-source.tar.gz
+cat source/bundle/part* | base64 --decode > /tmp/goofish-lite-source.tar.gz
 tar -xzf /tmp/goofish-lite-source.tar.gz -C .
 gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```

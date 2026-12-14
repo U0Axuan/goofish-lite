@@ -22,16 +22,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Restore Android project sources
         run: |
-          cat source/goofish-lite-source.tar.gz.b64.part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
+          cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
           tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
