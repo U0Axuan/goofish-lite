@@ -111,3 +111,6 @@
 
 ## 0.5.4
 source/v054/android.patch 在 stable053 后应用。参考 android/compose-samples 的 Jetsnack 列表筛选与 android/nowinandroid 的 UI 状态测试。本地验证补丁及图标 XML。构建、模拟器与覆盖安装结果见 Publish Android Release。
+
+## 0.5.5
+source/v055/android.patch 接续 v054。共用 TopAppBar，页面边距 16/12 dp，控件、卡片、弹层圆角 12/16/24 dp。测试 allTabsShareTitleOrigin 覆盖五个页签与首页滚动。发布验证见 GitHub Actions。

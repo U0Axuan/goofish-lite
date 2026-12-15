@@ -1,0 +1,695 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 9df46d1..32e06f9 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,8 +13,8 @@ android {
+         applicationId = "io.github.u0axuan.goofishlite"
+         minSdk = 30
+         targetSdk = 37
+-        versionCode = 10
+-        versionName = "0.5.4"
++        versionCode = 11
++        versionName = "0.5.5"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+diff --git a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+index 785d289..6cfcd2b 100644
+--- a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
++++ b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+@@ -1,4 +1,6 @@
+ package io.github.u0axuan.goofishlite
++import io.github.u0axuan.goofishlite.ui.GoofishLiteApp
++import io.github.u0axuan.goofishlite.ui.theme.GoofishLiteTheme
+ 
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.rememberScrollState
+@@ -73,7 +75,7 @@ class ProductUiTest {
+                 MaterialTheme(colorScheme = darkColorScheme()) {
+                     Box(Modifier.width(320.dp).fillMaxHeight()) {
+                         if (showSearch) SearchScreen(repo,null,onContactSeller={})
+-                        else HomeScreen(repo,null,onSearchClick={},onPublishClick={},onLoginClick={},onContactSeller={})
++                        else HomeScreen(repo,null,onSearchClick={},onLoginClick={},onContactSeller={})
+                     }
+                 }
+             }
+@@ -96,4 +98,23 @@ class ProductUiTest {
+         rule.onNodeWithText("点击搜索或按键盘搜索键查看结果。").assertExists()
+         rule.onNodeWithText("没有找到匹配商品，试试其他关键词。").assertDoesNotExist()
+     }
++
++    @Test fun allTabsShareTitleOrigin() {
++        val context = InstrumentationRegistry.getInstrumentation().targetContext
++        val repo = GoofishRepository(context)
++        rule.setContent { GoofishLiteTheme { GoofishLiteApp(repo) } }
++        val title = rule.onNodeWithTag("page-title", useUnmergedTree = true)
++        val origin = title.fetchSemanticsNode().boundsInRoot.topLeft
++        for ((tab, label) in listOf("HOME" to R.string.tab_home, "SEARCH" to R.string.tab_search,
++            "FAVORITES" to R.string.tab_favorites, "MESSAGES" to R.string.tab_messages,
++            "PROFILE" to R.string.tab_profile)) {
++            rule.onNodeWithTag("nav-" + tab).performClick()
++            title.assertIsDisplayed().assertTextEquals(context.getString(label))
++            assertEquals(tab, origin, title.fetchSemanticsNode().boundsInRoot.topLeft)
++        }
++        rule.onNodeWithTag("nav-HOME").performClick()
++        rule.onNodeWithTag("home-grid").performScrollToIndex(1)
++        assertEquals(origin, title.fetchSemanticsNode().boundsInRoot.topLeft)
++        rule.onNodeWithText(context.getString(R.string.publish_action)).assertIsDisplayed()
++    }
+ }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
+index 91ee7a8..62efeaf 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
+@@ -1,4 +1,7 @@
+ package io.github.u0axuan.goofishlite.ui
++import androidx.compose.ui.platform.testTag
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.runtime.collectAsState
+@@ -80,18 +83,27 @@ fun GoofishLiteApp(repository: GoofishRepository) {
+         val expandedNavigation = maxWidth >= 600.dp
+         Scaffold(
+             topBar = {
+-                if (selectedTab != AppTab.HOME) {
+-                    TopAppBar(
+-                        title = { Text(stringResource(selectedTab.labelRes)) },
+-                        actions = {}
+-                    )
+-                }
++                TopAppBar(
++                    title = {
++                        Text(stringResource(selectedTab.labelRes), Modifier.testTag("page-title"),
++                            style = MaterialTheme.typography.titleLarge, maxLines = 1,
++                            overflow = TextOverflow.Ellipsis)
++                    },
++                    actions = {
++                        if (selectedTab == AppTab.HOME) {
++                            TextButton(onClick = {
++                                if (user != null) showPublish = true else selectedTab = AppTab.PROFILE
++                            }) { Text(stringResource(R.string.publish_action)) }
++                        }
++                    }
++                )
+             },
+             bottomBar = {
+                 if (!expandedNavigation) {
+                     NavigationBar {
+                         AppTab.entries.forEach { tab ->
+                             NavigationBarItem(
++                                modifier = Modifier.testTag("nav-" + tab.name),
+                                 selected = selectedTab == tab,
+                                 onClick = { selectedTab = tab },
+                                 icon = {
+@@ -120,6 +132,7 @@ fun GoofishLiteApp(repository: GoofishRepository) {
+                     NavigationRail {
+                         AppTab.entries.forEach { tab ->
+                             NavigationRailItem(
++                                modifier = Modifier.testTag("nav-" + tab.name),
+                                 selected = selectedTab == tab,
+                                 onClick = { selectedTab = tab },
+                                 icon = {
+@@ -148,9 +161,6 @@ fun GoofishLiteApp(repository: GoofishRepository) {
+                                 pendingSearchQuery = keyword
+                                 selectedTab = AppTab.SEARCH
+                             },
+-                            onPublishClick = {
+-                                if (user != null) showPublish = true else selectedTab = AppTab.PROFILE
+-                            },
+                             onLoginClick = { selectedTab = AppTab.PROFILE },
+                             onContactSeller = { item ->
+                                 pendingChatItem = item
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
+index 1060a25..3706c5c 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import androidx.compose.ui.draw.clip
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.navigationBarsPadding
+@@ -78,7 +79,8 @@ fun EmptyState(
+         horizontalAlignment = Alignment.CenterHorizontally,
+         verticalArrangement = Arrangement.Center
+     ) {
+-        Text("🐟", style = MaterialTheme.typography.headlineMedium)
++        Icon(androidx.compose.ui.res.painterResource(R.drawable.fish_mark), contentDescription = null,
++            modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+         Spacer(Modifier.height(12.dp))
+         Text(
+             text = stringResource(R.string.empty_title),
+@@ -118,12 +120,12 @@ fun ProductCard(
+                 AsyncImage(
+                     model = item.imageUrl,
+                     contentDescription = item.title,
+-                    modifier = Modifier.size(if (LocalDensity.current.fontScale >= 1.3f) 64.dp else 88.dp),
++                    modifier = Modifier.size(if (LocalDensity.current.fontScale >= 1.3f) 64.dp else 88.dp).clip(MaterialTheme.shapes.medium),
+                     contentScale = ContentScale.Fit
+                 )
+             } else {
+                 Box(
+-                    Modifier.size(if (LocalDensity.current.fontScale >= 1.3f) 64.dp else 88.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
++                    Modifier.size(if (LocalDensity.current.fontScale >= 1.3f) 64.dp else 88.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+                     contentAlignment = Alignment.Center
+                 ) { Text("闲置好物", style = MaterialTheme.typography.labelMedium) }
+             }
+@@ -227,7 +229,7 @@ fun ItemDetailSheet(
+             val resolvedItem = detail?.item ?: item
+             if (resolvedItem.sellerId.isNotBlank()) {
+                 if (isLoggedIn) {
+-                    Button(
++                    Button(shape = MaterialTheme.shapes.medium,
+                         onClick = { onContactSeller(resolvedItem) },
+                         modifier = Modifier.fillMaxWidth()
+                     ) { Text("联系卖家") }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/EditItemDialog.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/EditItemDialog.kt
+index 1d6f1c2..f35c7b3 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/EditItemDialog.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/EditItemDialog.kt
+@@ -52,7 +52,7 @@ fun EditItemDialog(
+                 modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                 verticalArrangement = Arrangement.spacedBy(10.dp)
+             ) {
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = title,
+                     onValueChange = { title = it.take(60) },
+                     modifier = Modifier.fillMaxWidth(),
+@@ -61,7 +61,7 @@ fun EditItemDialog(
+                     singleLine = true,
+                     enabled = !saving
+                 )
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = description,
+                     onValueChange = { description = it.take(2000) },
+                     modifier = Modifier.fillMaxWidth(),
+@@ -70,7 +70,7 @@ fun EditItemDialog(
+                     maxLines = 6,
+                     enabled = !saving
+                 )
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = price,
+                     onValueChange = { price = it.filter { char -> char.isDigit() || char == '.' }.take(9) },
+                     modifier = Modifier.fillMaxWidth(),
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
+index b1ef99a..c0615f4 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
+@@ -69,10 +69,10 @@ fun FavoritesScreen(
+     }
+ 
+     val displayedItems = if (remoteMode && user != null) remoteItems else localItems
+-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
++    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+-            FilterChip(selected = remoteMode && user != null, onClick = { if (user != null) remoteMode = true }, label = { Text("闲鱼收藏") }, enabled = user != null)
+-            FilterChip(selected = !remoteMode || user == null, onClick = { remoteMode = false }, label = { Text("本机收藏") })
++            FilterChip(shape = MaterialTheme.shapes.medium, selected = remoteMode && user != null, onClick = { if (user != null) remoteMode = true }, label = { Text("闲鱼收藏") }, enabled = user != null)
++            FilterChip(shape = MaterialTheme.shapes.medium, selected = !remoteMode || user == null, onClick = { remoteMode = false }, label = { Text("本机收藏") })
+             if (remoteMode && user != null) {
+                 TextButton(onClick = { refresh++ }, enabled = !loading) { Text("刷新") }
+             }
+@@ -94,7 +94,7 @@ fun FavoritesScreen(
+                 message = if (remoteMode && user != null) "闲鱼账号当前没有返回收藏商品，或收藏接口暂不可用。" else "在搜索结果或商品详情中点击心形图标，即可保存到本机。"
+             )
+         } else {
+-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
++            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                 items(displayedItems, key = { it.id }) { item ->
+                     ProductCard(
+                         item = item,
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+index ab1f9fb..966a371 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+ import androidx.compose.foundation.lazy.staggeredgrid.items
+ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+ import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.outlined.Add
+ import androidx.compose.material.icons.outlined.Search
+ import androidx.compose.material3.AssistChip
+ import androidx.compose.material3.Button
+@@ -61,7 +59,6 @@ fun HomeScreen(
+     user: UserProfile?,
+     modifier: Modifier = Modifier,
+     onSearchClick: (String) -> Unit,
+-    onPublishClick: () -> Unit,
+     onLoginClick: () -> Unit,
+     onContactSeller: (GoofishItem) -> Unit
+ ) {
+@@ -166,31 +163,14 @@ fun HomeScreen(
+             verticalItemSpacing = 12.dp, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+             item(key = "home-header", span = StaggeredGridItemSpan.FullLine) {
+                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-            Row(verticalAlignment = Alignment.CenterVertically) {
+-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+-                    Text(stringResource(R.string.home_feed_title), style = MaterialTheme.typography.titleLarge)
+-                    Text(
+-                        stringResource(R.string.home_feed_subtitle),
+-                        style = MaterialTheme.typography.bodySmall,
+-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+-                    )
+-                }
+-                Button(onClick = onPublishClick) {
+-                    Icon(Icons.Outlined.Add, contentDescription = null)
+-                    Spacer(Modifier.size(6.dp))
+-                    Text(stringResource(R.string.publish_action))
+-                }
+-            }
+-
+             OutlinedCard(
+                 onClick = { onSearchClick("") },
+                 modifier = Modifier.fillMaxWidth(),
+-                shape = MaterialTheme.shapes.extraLarge,
++                shape = MaterialTheme.shapes.medium,
+                 colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+             ) {
+                 Row(
+-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
++                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                     verticalAlignment = Alignment.CenterVertically,
+                     horizontalArrangement = Arrangement.spacedBy(12.dp)
+                 ) {
+@@ -214,7 +194,7 @@ fun HomeScreen(
+                     R.string.category_games to "游戏",
+                     R.string.category_sports to "运动户外"
+                 ).forEach { (label, keyword) ->
+-                    AssistChip(
++                    AssistChip(shape = MaterialTheme.shapes.medium,
+                         onClick = { onSearchClick(keyword) },
+                         label = { Text(stringResource(label)) }
+                     )
+@@ -225,11 +205,11 @@ fun HomeScreen(
+             }
+             if (user == null) {
+                 item(key = "home-login", span = StaggeredGridItemSpan.FullLine) {
+-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
++                    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                             Text(stringResource(R.string.home_feed_login_title), style = MaterialTheme.typography.titleLarge)
+                             Text(stringResource(R.string.home_feed_login_desc), style = MaterialTheme.typography.bodyMedium)
+-                            Button(onClick = onLoginClick, modifier = Modifier.fillMaxWidth()) { Text("登录闲鱼") }
++                            Button(shape = MaterialTheme.shapes.medium, onClick = onLoginClick, modifier = Modifier.fillMaxWidth()) { Text("登录闲鱼") }
+                         }
+                     }
+                 }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ItemGallery.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ItemGallery.kt
+index 1af6806..113f0fe 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ItemGallery.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ItemGallery.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import androidx.compose.ui.draw.clip
+ 
+ import android.content.Context
+ import android.content.Intent
+@@ -71,7 +72,7 @@ fun ItemGallery(images: List<String>, title: String, modifier: Modifier = Modifi
+     val pager = rememberPagerState(pageCount = { urls.size })
+     var full by remember { mutableStateOf(false) }
+     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+-        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(248.dp)) { index ->
++        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().height(248.dp).clip(MaterialTheme.shapes.medium)) { index ->
+             GalleryPhoto(urls[index], "商品图片 " + (index + 1) + "：" + title,
+                 Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)
+                     .clickable(onClickLabel = "查看完整图片") { full = true })
+@@ -143,7 +144,7 @@ private fun FullItemGallery(urls: List<String>, initialPage: Int, title: String,
+ @Composable
+ fun OriginalItemButton(id: String, modifier: Modifier = Modifier) {
+     val context = androidx.compose.ui.platform.LocalContext.current
+-    OutlinedButton(onClick = { openOriginalItem(context, id) }, modifier = modifier,
++    OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = { openOriginalItem(context, id) }, modifier = modifier,
+         enabled = OriginalItemLinks.web(id) != null) {
+         Icon(Icons.Outlined.OpenInNew, contentDescription = null)
+         Spacer(Modifier.width(8.dp))
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
+index 25fe0a7..c093b60 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
+@@ -100,13 +100,13 @@ fun MessagesScreen(
+         onPendingHandled()
+     }
+ 
+-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+-        Row(verticalAlignment = Alignment.CenterVertically) {
+-            Column(modifier = Modifier.weight(1f)) {
+-                Text("闲鱼消息", style = MaterialTheme.typography.titleLarge)
+-                Text("通过闲鱼原生消息通道收发，不经过 Goofish Lite 服务器。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
++        if (user != null) {
++            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++                Text("消息通过闲鱼直接收发", modifier = Modifier.weight(1f),
++                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                TextButton(onClick = { refresh = !refresh }, enabled = !loading) { Text("刷新") }
+             }
+-            TextButton(onClick = { refresh = !refresh }, enabled = user != null && !loading) { Text("刷新") }
+         }
+         if (user == null) {
+             EmptyState(modifier = Modifier.fillMaxSize(), message = "登录闲鱼账号后即可查看会话、读取聊天记录和发送文本消息。")
+@@ -125,7 +125,7 @@ fun MessagesScreen(
+                     onRefresh = { refresh = !refresh },
+                     modifier = Modifier.fillMaxSize()
+                 ) {
+-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                         items(conversations, key = { it.id }) { conversation ->
+                             Card(
+                                 onClick = { selected = conversation },
+@@ -228,7 +228,7 @@ private fun ChatDetailSheet(
+                 }
+             }
+             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = text,
+                     onValueChange = { text = it.take(1000) },
+                     modifier = Modifier.weight(1f),
+@@ -236,7 +236,7 @@ private fun ChatDetailSheet(
+                     maxLines = 3,
+                     enabled = !sending
+                 )
+-                Button(
++                Button(shape = MaterialTheme.shapes.medium,
+                     onClick = {
+                         val outgoing = text.trim()
+                         if (outgoing.isNotBlank() && !sending) {
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
+index 7699207..1ee89f8 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
+@@ -195,8 +195,8 @@ fun ProfileScreen(
+     }
+ 
+     Column(
+-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+-        verticalArrangement = Arrangement.spacedBy(16.dp)
++        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
++        verticalArrangement = Arrangement.spacedBy(12.dp)
+     ) {
+         Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+             Column(
+@@ -213,14 +213,14 @@ fun ProfileScreen(
+                 TextButton(onClick = { scope.launch { repository.restoreSession(force = true) } }) { Text("重新验证登录状态") }
+                 Spacer(Modifier.height(4.dp))
+                 if (user == null) {
+-                    Button(onClick = { startQrLogin() }, modifier = Modifier.fillMaxWidth(), enabled = !generating) {
++                    Button(shape = MaterialTheme.shapes.medium, onClick = { startQrLogin() }, modifier = Modifier.fillMaxWidth(), enabled = !generating) {
+                         if (generating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                         else Text("二维码登录闲鱼")
+                     }
+                 } else {
+-                    Button(onClick = onPublishClick, modifier = Modifier.fillMaxWidth()) { Text("发布闲置") }
+-                    OutlinedButton(onClick = onMyItemsClick, modifier = Modifier.fillMaxWidth()) { Text("我的商品") }
+-                    OutlinedButton(
++                    Button(shape = MaterialTheme.shapes.medium, onClick = onPublishClick, modifier = Modifier.fillMaxWidth()) { Text("发布闲置") }
++                    OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = onMyItemsClick, modifier = Modifier.fillMaxWidth()) { Text("我的商品") }
++                    OutlinedButton(shape = MaterialTheme.shapes.medium,
+                         onClick = {
+                             repository.logout()
+                             onUserChanged(null)
+@@ -250,7 +250,7 @@ fun ProfileScreen(
+                         if (state.update.releaseNotes.isNotBlank()) {
+                             Text(state.update.releaseNotes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                         }
+-                        Button(onClick = { downloadUpdate(state.update) }, modifier = Modifier.fillMaxWidth()) {
++                        Button(shape = MaterialTheme.shapes.medium, onClick = { downloadUpdate(state.update) }, modifier = Modifier.fillMaxWidth()) {
+                             Text("下载并安装更新")
+                         }
+                     }
+@@ -260,7 +260,7 @@ fun ProfileScreen(
+                     }
+                     is UpdateUiState.Ready -> {
+                         Text("下载完成，SHA-256 与应用签名均已验证。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+-                        Button(
++                        Button(shape = MaterialTheme.shapes.medium,
+                             onClick = {
+                                 if (!updateManager.canInstallUnknownApps()) {
+                                     updateManager.openInstallPermissionSettings()
+@@ -276,7 +276,7 @@ fun ProfileScreen(
+                     is UpdateUiState.Failed -> Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                 }
+                 if (updateState !is UpdateUiState.Checking && updateState !is UpdateUiState.Downloading && updateState !is UpdateUiState.Ready) {
+-                    OutlinedButton(onClick = { checkForUpdate() }, modifier = Modifier.fillMaxWidth()) {
++                    OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = { checkForUpdate() }, modifier = Modifier.fillMaxWidth()) {
+                         Text(if (updateState is UpdateUiState.Available) "重新检查" else "检查更新")
+                     }
+                 }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PublishScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PublishScreen.kt
+index 967533b..6bfb7be 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PublishScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PublishScreen.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import androidx.compose.ui.draw.clip
+ import androidx.compose.foundation.layout.imePadding
+ import androidx.compose.foundation.layout.widthIn
+ 
+@@ -160,7 +161,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     TextButton(onClick = onDismiss, enabled = !publishing) { Text("关闭") }
+                 }
+                 Text("商品信息将直接提交到你的闲鱼账号。文字和价格草稿自动保存在本机；图片需在下次打开时重新选择。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = title,
+                     onValueChange = { title = it.take(60) },
+                     modifier = Modifier.fillMaxWidth(),
+@@ -168,7 +169,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     supportingText = { Text("${title.length}/60") },
+                     singleLine = true
+                 )
+-                OutlinedTextField(
++                OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = description,
+                     onValueChange = { description = it.take(2000) },
+                     modifier = Modifier.fillMaxWidth(),
+@@ -177,14 +178,14 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     maxLines = 6
+                 )
+                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+-                    OutlinedTextField(
++                    OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                         value = price,
+                         onValueChange = { value -> price = value.filter { it.isDigit() || it == '.' }.take(9) },
+                         modifier = Modifier.weight(1f),
+                         label = { Text("售价（元）") },
+                         singleLine = true
+                     )
+-                    OutlinedTextField(
++                    OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                         value = originalPrice,
+                         onValueChange = { value -> originalPrice = value.filter { it.isDigit() || it == '.' }.take(9) },
+                         modifier = Modifier.weight(1f),
+@@ -193,7 +194,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     )
+                 }
+                 Row(verticalAlignment = Alignment.CenterVertically) {
+-                    OutlinedButton(onClick = {
++                    OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = {
+                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                     }, enabled = !selectingImages && !publishing) { Text("选择商品图片（最多 9 张）") }
+                     Spacer(Modifier.weight(1f))
+@@ -203,7 +204,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                 if (imageUris.isNotEmpty()) {
+                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                         imageUris.forEach { uri ->
+-                            AsyncImage(model = uri, contentDescription = "待发布图片", modifier = Modifier.size(84.dp))
++                            AsyncImage(model = uri, contentDescription = "待发布图片", modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium))
+                         }
+                     }
+                 }
+@@ -220,7 +221,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     })
+                     Text("仅自提")
+                 }
+-                OutlinedButton(onClick = { loadPublishAddress() }, modifier = Modifier.fillMaxWidth(), enabled = !addressLoading && !publishing) {
++                OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = { loadPublishAddress() }, modifier = Modifier.fillMaxWidth(), enabled = !addressLoading && !publishing) {
+                     if (addressLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                     else Text(if (address == null) "获取闲鱼发布地址" else "重新获取发布地址")
+                 }
+@@ -230,7 +231,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
+                     Text("需要定位权限查询闲鱼账号可用的常用地址。应用不会保存或上传你的实时坐标到自有服务器。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                 }
+                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+-                Button(
++                Button(shape = MaterialTheme.shapes.medium,
+                     onClick = {
+                         error = validatePublishForm(title, description, price, originalPrice, images, address)
+                         if (error.isBlank()) confirmVisible = true
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
+index 04879f7..8681367 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
+@@ -14,8 +14,8 @@ import io.github.u0axuan.goofishlite.data.storage.LocalDataStore
+ @Composable
+ fun QualityFilterBar(store: LocalDataStore, filter: QualityFilter, hiddenCount: Int = 0) {
+     var open by remember { mutableStateOf(false) }
+-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-        FilterChip(selected = filter.enabled, onClick = { open = true },
++    Row(verticalAlignment = Alignment.CenterVertically) {
++        FilterChip(shape = MaterialTheme.shapes.medium, selected = filter.enabled, onClick = { open = true },
+             label = { Text(if (hiddenCount > 0 && filter.enabled) "过滤 · " + hiddenCount + " 件" else "内容过滤") })
+     }
+     if (open) {
+@@ -33,7 +33,7 @@ fun QualityFilterBar(store: LocalDataStore, filter: QualityFilter, hiddenCount:
+                     FilterToggle("隐藏缺失或无效价格（含零元）", draft.invalidPrice) { draft = draft.copy(invalidPrice = it) }
+                     FilterToggle("隐藏有多规格线索的商品", draft.hideMultiSku) { draft = draft.copy(hideMultiSku = it) }
+                     Text("仅依据列表明确线索过滤，未核实商品仍可能包含多规格。",style = MaterialTheme.typography.bodySmall)
+-                    OutlinedTextField(value = words, onValueChange = { words = it.take(1000) },
++                    OutlinedTextField(shape = MaterialTheme.shapes.medium, value = words, onValueChange = { words = it.take(1000) },
+                         modifier = Modifier.fillMaxWidth(), label = { Text("屏蔽关键词（每行一个）") },
+                         minLines = 2, maxLines = 4)
+                     Text("匹配标题或卖家名称；默认不会过滤正常低价闲置。", style = MaterialTheme.typography.bodySmall)
+@@ -50,7 +50,7 @@ fun QualityFilterBar(store: LocalDataStore, filter: QualityFilter, hiddenCount:
+ 
+ @Composable
+ private fun FilterToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
++    Row(verticalAlignment = Alignment.CenterVertically) {
+         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+         Switch(checked = checked, onCheckedChange = onChange)
+     }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+index 3bcb74f..d89ab2c 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+@@ -156,7 +156,7 @@ fun SearchScreen(
+         item(key = "search-header", span = StaggeredGridItemSpan.FullLine) {
+             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+         val focusManager = LocalFocusManager.current
+-        OutlinedTextField(
++        OutlinedTextField(shape = MaterialTheme.shapes.medium,
+             value = query, onValueChange = {
+                 query = it
+                 if (it.trim() != submitted) {
+@@ -173,8 +173,8 @@ fun SearchScreen(
+             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); runSearch(true) })
+         )
+-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-            Box(Modifier.weight(1f)) { QualityFilterBar(repository.local, quality, items.size - visibleItems.size) }
++        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
++            QualityFilterBar(repository.local, quality, items.size - visibleItems.size)
+             if (minPrice.isNotBlank() || maxPrice.isNotBlank() || publishDays.isNotBlank() || quickFilters.isNotEmpty() || sortField.isNotBlank()) {
+                 TextButton(enabled = !loading, onClick = {
+                     minPrice = ""
+@@ -193,7 +193,7 @@ fun SearchScreen(
+             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+             horizontalArrangement = Arrangement.spacedBy(8.dp)
+         ) {
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = sortField.isBlank(),
+                 onClick = {
+@@ -203,7 +203,7 @@ fun SearchScreen(
+                 },
+                 label = { Text("综合") }
+             )
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = sortField == "create",
+                 onClick = {
+@@ -213,7 +213,7 @@ fun SearchScreen(
+                 },
+                 label = { Text("最新发布") }
+             )
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = sortField == "price",
+                 onClick = {
+@@ -223,7 +223,7 @@ fun SearchScreen(
+                 },
+                 label = { Text("展示价排序") }
+             )
+-            AssistChip(
++            AssistChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading, onClick = { priceDialogVisible = true },
+                 label = {
+                     Text(
+@@ -233,7 +233,7 @@ fun SearchScreen(
+                     )
+                 }
+             )
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = publishDays == "7",
+                 onClick = {
+@@ -242,7 +242,7 @@ fun SearchScreen(
+                 },
+                 label = { Text("7 天内") }
+             )
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = "filterPersonal" in quickFilters,
+                 onClick = {
+@@ -251,7 +251,7 @@ fun SearchScreen(
+                 },
+                 label = { Text("个人闲置") }
+             )
+-            FilterChip(
++            FilterChip(shape = MaterialTheme.shapes.medium,
+                 enabled = !loading,
+                 selected = "filterFreePostage" in quickFilters,
+                 onClick = {
+@@ -285,7 +285,7 @@ fun SearchScreen(
+                                 TextButton(onClick = { clearHistoryDialog = true }) { Text("清空") }
+                             }
+                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                                history.forEach { keyword -> AssistChip(onClick = { query = keyword; runSearch(true) },
++                                history.forEach { keyword -> AssistChip(shape = MaterialTheme.shapes.medium, onClick = { query = keyword; runSearch(true) },
+                                     label = { Text(keyword, maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
+                             }
+                         }
+@@ -354,13 +354,13 @@ fun SearchScreen(
+             title = { Text("价格区间") },
+             text = {
+                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    OutlinedTextField(
++                    OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                         value = draftMin,
+                         onValueChange = { draftMin = it.filter { char -> char.isDigit() }.take(8) },
+                         label = { Text("最低价（元）") },
+                         singleLine = true
+                     )
+-                    OutlinedTextField(
++                    OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                         value = draftMax,
+                         onValueChange = { draftMax = it.filter { char -> char.isDigit() }.take(8) },
+                         label = { Text("最高价（元，不限可留空）") },
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/theme/Theme.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/theme/Theme.kt
+index e4d14b0..a16808e 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/theme/Theme.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/theme/Theme.kt
+@@ -35,7 +35,13 @@ private val DarkColors = darkColorScheme(
+     tertiary = Color(0xFFC2CD9C)
+ )
+ 
+-private val GoofishShapes = Shapes()
++private val GoofishShapes = Shapes(
++    extraSmall = RoundedCornerShape(12.dp),
++    small = RoundedCornerShape(12.dp),
++    medium = RoundedCornerShape(12.dp),
++    large = RoundedCornerShape(16.dp),
++    extraLarge = RoundedCornerShape(24.dp)
++)
+ 
+ @Composable
+ fun GoofishLiteTheme(content: @Composable () -> Unit) {
