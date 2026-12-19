@@ -120,3 +120,6 @@ source/v060/android.patch 接续 v055。versionCode 12。检查 BrowseTest、Pro
 
 ## 0.6.1
 source/v061/android.patch 接续 v060，新增官方包名与链接限制测试、临时图片删除测试。覆盖安装起点为 0.6.0。
+
+## 0.7.0
+source/v070/android.patch 接续 v061。versionCode 14。新增过滤、订阅、价格、对比测试，发布工作流检查十张截图及 0.6.1 升级。

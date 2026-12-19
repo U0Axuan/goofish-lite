@@ -1,0 +1,818 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 916f502..574081e 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,8 +13,8 @@ android {
+         applicationId = "io.github.u0axuan.goofishlite"
+         minSdk = 30
+         targetSdk = 37
+-        versionCode = 13
+-        versionName = "0.6.1"
++        versionCode = 14
++        versionName = "0.7.0"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+diff --git a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+index 3e3993a..daa3d0e 100644
+--- a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
++++ b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+@@ -178,4 +178,30 @@ class ProductUiTest {
+         rule.waitUntil(5000) { !prefs.contains("uri") }
+         assertTrue(context.contentResolver.query(uri,null,null,null,null)?.use { it.count == 0 } != false)
+     }
++
++    @Test fun advancedSearchAndSubscription() {
++        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
++        val state = BrowseState()
++        state.query.value = "fixture-070"
++        state.submitted.value = "fixture-070"
++        state.items.value = listOf(item)
++        val plan = state.plan()
++        try {
++            rule.setContent { GoofishLiteTheme { SearchScreen(repo,null,browse=state,onContactSeller={}) } }
++            rule.onNodeWithText("筛选与订阅").performClick()
++            rule.onNodeWithText("保存当前搜索").performScrollTo().performClick()
++            rule.onNodeWithText("已保存当前条件").assertExists()
++            capture("WATCH")
++            assertTrue(plan in repo.local.plans())
++            assertEquals(setOf("new"),repo.local.refreshPlan(plan,setOf(item.id,"new")))
++            assertTrue(repo.local.refreshPlan(plan,setOf("new")).isEmpty())
++        } finally { repo.local.removePlan(plan) }
++    }
++
++    @Test fun compareTwoListings() {
++        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
++        rule.setContent { GoofishLiteTheme { CompareItems(listOf(item,item.copy(id="456",title="第二件商品",price="¥999")),repo.local) {} } }
++        rule.onNodeWithText("第二件商品").assertExists()
++        capture("COMPARE")
++    }
+ }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/data/model/Discovery.kt b/app/src/main/java/io/github/u0axuan/goofishlite/data/model/Discovery.kt
+new file mode 100644
+index 0000000..de267c1
+--- /dev/null
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/data/model/Discovery.kt
+@@ -0,0 +1,58 @@
++package io.github.u0axuan.goofishlite.data.model
++
++import org.json.JSONArray
++import org.json.JSONObject
++
++data class Lens(val must:String="", val exclude:String="", val city:String="", val unread:Boolean=false, val verified:Boolean=false)
++data class Results(val shown:List<GoofishItem>, val folded:Map<String,String>)
++private val space = Regex("[，,\\s]+")
++private fun words(s:String) = s.lowercase().split(space).filter { it.isNotBlank() }
++private val parts = listOf("手机壳","保护壳","保护膜","包装盒","空盒","散热器","转接线","展示机模","维修服务","租赁服务")
++private val machines = listOf("手机","iphone","小米","红米","显卡","笔记本","ipad","相机","耳机","电脑","switch","rtx")
++fun discover(rows:List<GoofishItem>, q:QualityFilter, query:String, lens:Lens, viewed:Set<String>, prices:Map<String,Long> = emptyMap()):Results {
++    val must = words(lens.must)
++    val exclude = words(lens.exclude)
++    val clean = q.enabled && q.clean
++    val matchParts = clean && machines.any { query.contains(it,true) } && parts.none { query.contains(it) }
++    val sellers = if (clean) rows.groupingBy { it.sellerId }.eachCount() else emptyMap()
++    val seen = hashSetOf<String>()
++    val hidden = linkedMapOf<String,String>()
++    val visible = rows.filter { item ->
++        val title = item.title.lowercase()
++        val key = title.replace(space,"") + "|" + item.imageUrl.substringBefore('?')
++        val reason = when {
++            q.hides(item) -> if ("item:"+item.id in q.blocked || "seller:"+item.sellerId in q.blocked) "已屏蔽" else "内容过滤"
++            must.any { it !in title } -> "缺少必含词"
++            exclude.any { it in title } -> "命中排除词"
++            lens.unread && item.id in viewed -> "已浏览"
++            matchParts && parts.any { title.startsWith(it) || title.endsWith(it) || title.contains("仅售"+it) } -> "疑似配件或服务"
++            clean && listOf("批发价","大量现货","全国招商","一件代发","长期供货","批量出货","专业回收","出租不卖").any { it in title } -> "疑似商家或服务"
++            clean && item.sellerId.isNotBlank() && (sellers[item.sellerId] ?: 0) >= 4 &&
++                listOf("库存充足","多台可选","全新未拆批发").any { it in title } -> "疑似批量销售"
++            clean && item.imageUrl.isNotBlank() && !seen.add(key) -> "重复图文"
++            else -> null
++        }
++        if (reason != null) hidden[item.id] = reason
++        reason == null
++    }
++    val sorted = if (lens.city.isBlank() && !lens.verified) visible else visible.sortedWith(
++        compareBy<GoofishItem> { !it.location.contains(lens.city.trim(),true) }
++            .thenBy { if (lens.verified) prices[it.id] ?: Long.MAX_VALUE else 0L })
++    return Results(sorted,hidden)
++}
++
++data class Watch(val query:String, val lens:Lens, val low:String, val high:String, val days:String,
++                 val quick:Set<String>, val sort:String, val order:String) {
++    fun encode():String = JSONArray(listOf(query,lens.must,lens.exclude,lens.city,lens.unread,lens.verified,low,high,days,quick.sorted().joinToString(","),sort,order)).toString()
++    companion object {
++        fun decode(raw:String):Watch {
++            val a = JSONArray(raw)
++            return Watch(a.getString(0),Lens(a.getString(1),a.getString(2),a.getString(3),a.getBoolean(4),a.getBoolean(5)),
++                a.getString(6),a.getString(7),a.getString(8),a.getString(9).split(",").filter { it.isNotBlank() }.toSet(),a.getString(10),a.getString(11))
++        }
++    }
++}
++
++fun listingCents(text:String):Long? = runCatching {
++    text.trim().removePrefix("¥").removePrefix("￥").trim().toBigDecimal().movePointRight(2).longValueExact()
++}.getOrNull()?.takeIf { it > 0 }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/data/model/QualityFilter.kt b/app/src/main/java/io/github/u0axuan/goofishlite/data/model/QualityFilter.kt
+index b1f02d4..3915add 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/data/model/QualityFilter.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/data/model/QualityFilter.kt
+@@ -8,6 +8,7 @@ data class QualityFilter(
+     val keywords: List<String> = emptyList(),
+     val hideMultiSku: Boolean = false,
+     val hideOffers: Boolean = false,
++    val clean: Boolean = false,
+     val blocked: Set<String> = emptySet()
+ ) {
+     fun hides(item: GoofishItem): Boolean {
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/data/storage/LocalDataStore.kt b/app/src/main/java/io/github/u0axuan/goofishlite/data/storage/LocalDataStore.kt
+index 4f2c632..5770df5 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/data/storage/LocalDataStore.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/data/storage/LocalDataStore.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.data.storage
++import io.github.u0axuan.goofishlite.data.model.*
+ import io.github.u0axuan.goofishlite.data.model.QualityFilter
+ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+@@ -13,6 +14,7 @@ class LocalDataStore(context: Context) {
+     private val preferences = context.getSharedPreferences("local_data", Context.MODE_PRIVATE)
+     private val lock = Any()
+     private val _qualityFilter = MutableStateFlow(QualityFilter(
++        clean = preferences.getBoolean("clean",false),
+         hideOffers = preferences.getBoolean("offers", false),
+         blocked = preferences.getStringSet("blocked", emptySet()).orEmpty().toSet(),
+         enabled = preferences.getBoolean("quality_enabled", true),
+@@ -25,7 +27,7 @@ class LocalDataStore(context: Context) {
+     val qualityFilter = _qualityFilter.asStateFlow()
+     fun setQualityFilter(value: QualityFilter) {
+         preferences.edit().putBoolean("quality_enabled", value.enabled)
+-            .putBoolean("offers", value.hideOffers).putStringSet("blocked", value.blocked)
++            .putBoolean("clean",value.clean).putBoolean("offers", value.hideOffers).putStringSet("blocked", value.blocked)
+             .putBoolean("quality_suspicious", value.suspicious)
+             .putBoolean("quality_image", value.missingImage)
+             .putBoolean("quality_price", value.invalidPrice)
+@@ -34,6 +36,61 @@ class LocalDataStore(context: Context) {
+         _qualityFilter.value = value
+     }
+ 
++    fun chatFlags(account:String, kind:String) = preferences.getStringSet("chat:$account:$kind",emptySet()).orEmpty().toSet()
++    fun setChatFlags(account:String,kind:String,ids:Set<String>) {
++        preferences.edit().putStringSet("chat:$account:$kind",ids).apply()
++    }
++    fun plans():List<Watch> = preferences.getStringSet("watches", emptySet()).orEmpty()
++        .mapNotNull { runCatching { Watch.decode(it) }.getOrNull() }.sortedBy { it.query }
++    fun savePlan(plan:Watch, ids:Set<String>) {
++        val key = plan.encode()
++        val keys = preferences.getStringSet("watches",emptySet()).orEmpty() + key
++        preferences.edit().putStringSet("watches",keys).putStringSet("seen:"+key, ids.take(500).toSet()).apply()
++    }
++    fun removePlan(plan:Watch) {
++        val key = plan.encode()
++        preferences.edit().putStringSet("watches",preferences.getStringSet("watches",emptySet()).orEmpty()-key)
++            .remove("seen:"+key).apply()
++    }
++    fun refreshPlan(plan:Watch, ids:Set<String>):Set<String> {
++        val key = "seen:"+plan.encode()
++        val old = preferences.getStringSet(key,null) ?: return emptySet()
++        preferences.edit().putStringSet(key,(ids+old).take(500).toSet()).apply()
++        return ids-old
++    }
++    private fun prices() = runCatching { JSONObject(preferences.getString("quotes","{}") ?: "{}") }.getOrDefault(JSONObject())
++    fun observePrice(item:GoofishItem, sku:SkuSummary) = synchronized(lock) {
++        val data = prices()
++        val row = data.optJSONObject(item.id) ?: JSONObject()
++        val latest = listingCents(item.price)
++        if (latest != null && latest != row.optLong("now")) {
++            row.put("was",row.optLong("now")).put("now",latest)
++        }
++        row.put("at",System.currentTimeMillis())
++        row.put("range",sku.priceRange ?: "")
++        row.put("min",if (sku.priceRange == null) 0L else sku.rows.filter { it.quantity != 0 }.mapNotNull { it.cents }.minOrNull() ?: 0L)
++        data.put(item.id,row)
++        if (data.length() > 400) data.keys().asSequence().minByOrNull { data.optJSONObject(it)?.optLong("at") ?: 0L }?.let { data.remove(it) }
++        preferences.edit().putString("quotes",data.toString()).apply()
++    }
++    fun verified():Map<String,Long> {
++        val data = prices()
++        return data.keys().asSequence().mapNotNull { id ->
++            val row = data.optJSONObject(id) ?: return@mapNotNull null
++            val min = row.optLong("min")
++            if (min > 0 && System.currentTimeMillis()-row.optLong("at") in 0L..86400000L) id to min else null
++        }.toMap()
++    }
++    fun quote(id:String):String {
++        val row = prices().optJSONObject(id) ?: return ""
++        val was = row.optLong("was")
++        val now = row.optLong("now")
++        val range = row.optString("range")
++        return listOfNotNull(if (range.isNotBlank()) "规格记录 "+range else null,
++            if (was > 0 && now > 0) "挂牌 "+formatCents(was)+" → "+formatCents(now) else null,
++            java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA).format(java.util.Date(row.optLong("at")))).joinToString(" · ")
++    }
++
+     fun favorites(): List<GoofishItem> = synchronized(lock) {
+         readItems(KEY_FAVORITES)
+     }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
+index 1e544c6..e4f9e4a 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/GoofishLiteApp.kt
+@@ -96,7 +96,8 @@ fun GoofishLiteApp(repository: GoofishRepository) {
+             if (!message.isMine) {
+                 delay(400)
+                 runCatching { repository.im.loadConversations() }.onSuccess { list ->
+-                    unreadCount = list.sumOf { it.unreadCount }
++                    val muted = repository.local.chatFlags(user?.userId.orEmpty(),"mute")
++                    unreadCount = list.filterNot { it.id in muted }.sumOf { it.unreadCount }
+                 }
+             }
+         }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt
+index 55a64b4..3681db5 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import io.github.u0axuan.goofishlite.data.model.*
+ import coil.imageLoader
+ import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.collectLatest
+@@ -14,6 +15,19 @@ import io.github.u0axuan.goofishlite.data.model.GoofishItem
+ 
+ // Owned by a single account and tab. Never serialize a feed into the activity bundle.
+ class BrowseState {
++    val lens = mutableStateOf(Lens())
++    val fresh = mutableStateOf(emptySet<String>())
++    fun plan() = Watch(query.value.trim(), lens.value, minPrice.value,maxPrice.value,publishDays.value,quickFilters.value,sortField.value,sortValue.value)
++    fun restore(w: Watch) {
++        query.value=w.query
++        lens.value=w.lens
++        minPrice.value=w.low
++        maxPrice.value=w.high
++        publishDays.value=w.days
++        quickFilters.value=w.quick
++        sortField.value=w.sort
++        sortValue.value=w.order
++    }
+     val grid = LazyStaggeredGridState()
+     val toTop = mutableIntStateOf(0)
+     val items = mutableStateOf(emptyList<GoofishItem>())
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
+index 0f1d0e1..d9315bc 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
+@@ -171,7 +171,7 @@ fun ItemDetailSheet(
+         error = ""
+         if (attempt == 0) repository.local.addViewedItem(item)
+         runCatching { repository.api.getItemDetail(item) }
+-            .onSuccess { detail = it }
++            .onSuccess { detail = it; repository.local.observePrice(it.item, it.sku) }
+             .onFailure { error = it.message ?: "请检查网络" }
+         loading = false
+     }
+@@ -215,6 +215,13 @@ fun ItemDetailSheet(
+             ItemGallery(images, detail?.item?.title ?: item.title)
+             Text(detail?.item?.title ?: item.title, style = MaterialTheme.typography.titleLarge)
+             SkuPricePanel(detail?.item ?: item, detail?.sku)
++            val record = remember(detail) { repository.local.quote(item.id) }
++            if (record.isNotEmpty()) Text(record, style = MaterialTheme.typography.bodySmall)
++            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
++            androidx.compose.material3.TextButton(onClick = {
++                val address = io.github.u0axuan.goofishlite.data.protocol.OriginalItemLinks.web(item.id)
++                clip.setText(androidx.compose.ui.text.AnnotatedString(address ?: item.id))
++            }) { Text("复制商品链接或编号") }
+             Row(verticalAlignment = Alignment.CenterVertically) {
+                 Text(
+                     text = listOf(detail?.sellerCity ?: item.location, detail?.item?.sellerName ?: item.sellerName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "卖家信息暂不可用" },
+@@ -262,6 +269,7 @@ fun ProductGridCard(
+     modifier: Modifier = Modifier,
+     showFavorite: Boolean = true,
+     onHide: (() -> Unit)? = null,
++    fresh: Boolean = false,
+     viewed: Boolean = false
+ ) {
+     Card(
+@@ -304,7 +312,7 @@ fun ProductGridCard(
+                     minLines = 2
+                 )
+                 ListingPrice(item, Modifier.fillMaxWidth())
+-                val meta = listOf(if (viewed) "看过" else "", item.location, item.sellerName).filter { it.isNotBlank() }.joinToString(" · ")
++                val meta = listOf(if (fresh) "订阅新增" else if (viewed) "看过" else "", item.location, item.sellerName).filter { it.isNotBlank() }.joinToString(" · ")
+                 if (meta.isNotBlank()) {
+                     Text(
+                         text = meta,
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/DiscoveryControls.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/DiscoveryControls.kt
+new file mode 100644
+index 0000000..600be65
+--- /dev/null
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/DiscoveryControls.kt
+@@ -0,0 +1,88 @@
++package io.github.u0axuan.goofishlite.ui.screens
++
++import androidx.compose.runtime.*
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.*
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.dp
++import io.github.u0axuan.goofishlite.data.model.*
++import io.github.u0axuan.goofishlite.data.storage.LocalDataStore
++
++@Composable
++fun Folded(results:Results, expanded:Boolean, toggle:()->Unit) {
++    if (results.folded.isEmpty()) return
++    var open by remember { mutableStateOf(false) }
++    TextButton(onClick = { open = true }) { Text(if (expanded) "恢复过滤" else "查看原因") }
++    if (open) AlertDialog(onDismissRequest = { open=false }, title = { Text("本页过滤详情") },
++        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
++            results.folded.values.groupingBy { it }.eachCount().forEach { (k,v) -> Text("$k · $v 件") }
++            Text("临时显示会包含手动屏蔽的内容。",style=MaterialTheme.typography.bodySmall)
++        } }, confirmButton = { TextButton(onClick = { toggle(); open=false }) { Text(if(expanded) "恢复过滤" else "临时显示全部") } })
++}
++
++@Composable
++fun SearchPlans(b:BrowseState, local:LocalDataStore, busy:Boolean, run:()->Unit) {
++    var open by remember { mutableStateOf(false) }
++    TextButton(enabled = !busy, onClick = { open=true }) { Text(if(b.fresh.value.isEmpty()) "筛选与订阅" else "订阅新增 "+b.fresh.value.size) }
++    if (!open) return
++    var draft by remember { mutableStateOf(b.lens.value) }
++    var plans by remember { mutableStateOf(local.plans()) }
++    var note by remember { mutableStateOf("") }
++    AlertDialog(onDismissRequest = { open=false }, title = { Text("筛选与订阅") }, text = {
++        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++            Text("仅筛选已加载商品。多个词用空格隔开，地区优先于价格。",style=MaterialTheme.typography.bodySmall)
++            OutlinedTextField(draft.must,{draft=draft.copy(must=it.take(100))},label={Text("标题必须包含")},singleLine=true)
++            OutlinedTextField(draft.exclude,{draft=draft.copy(exclude=it.take(100))},label={Text("排除词")},singleLine=true)
++            OutlinedTextField(draft.city,{draft=draft.copy(city=it.take(24))},label={Text("优先地区")},singleLine=true)
++            FilterChip(selected=draft.unread,onClick={draft=draft.copy(unread=!draft.unread)},label={Text("仅看未浏览")})
++            FilterChip(selected=draft.verified,onClick={draft=draft.copy(verified=!draft.verified)},label={Text("按已核实规格最低价排序")})
++            Text("只采用近 24 小时查看详情时取得的完整规格，未知排后。",style=MaterialTheme.typography.bodySmall)
++            HorizontalDivider()
++            Text("本机订阅",style=MaterialTheme.typography.titleMedium)
++            Text("先搜索再保存。点订阅手动刷新，对比首屏返回的商品 ID，最多记住 500 条。",style=MaterialTheme.typography.bodySmall)
++            TextButton(enabled = b.submitted.value.isNotBlank() && b.page.intValue > 0 && b.error.value.isBlank(),
++                onClick = {
++                    b.lens.value=draft
++                    val plan=b.plan()
++                    val set=discover(b.items.value,local.qualityFilter.value,plan.query,draft,local.viewedItems().map{it.id}.toSet())
++                    local.savePlan(plan,set.shown.map { it.id }.toSet())
++                    plans=local.plans()
++                    note="已保存当前条件"
++                }) { Text("保存当前搜索") }
++            if(note.isNotBlank()) Text(note)
++            plans.forEach { w ->
++                Row(Modifier.fillMaxWidth()) {
++                    TextButton(modifier=Modifier.weight(1f),onClick={b.restore(w);open=false;run()}) {
++                        Text(listOf(w.query,w.lens.must,w.lens.city,w.lens.exclude.takeIf{it.isNotBlank()}?.let{"排除 "+it}.orEmpty(),
++                            if(w.low+w.high!="") "¥"+w.low+"–"+w.high else "").filter{it.isNotBlank()}.joinToString(" · "))
++                    }
++                    TextButton(onClick={local.removePlan(w);plans=local.plans()}) { Text("删除") }
++                }
++            }
++        }
++    },confirmButton={TextButton(onClick={b.lens.value=draft;b.toTop.intValue++;open=false}){Text("应用")}},
++        dismissButton={TextButton(onClick={draft=Lens()}){Text("重置条件")}})
++}
++
++@Composable
++fun CompareItems(items:List<GoofishItem>, local:LocalDataStore, close:()->Unit) {
++    AlertDialog(onDismissRequest=close,title={Text("商品对比 · "+items.size+" 件")},text={
++        Column(Modifier.verticalScroll(rememberScrollState())) {
++            Text("左右滑动查看，挂牌价不代表成交价。", style=MaterialTheme.typography.bodySmall)
++            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
++                items.forEach { item ->
++                    Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
++                        Text(item.title,maxLines=3,minLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
++                        Text("挂牌 "+item.price,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
++                        Text(item.location.ifBlank{"地区未知"},maxLines=1)
++                        Text(item.sellerName.ifBlank{"卖家未知"},maxLines=1)
++                        Text(local.quote(item.id).ifBlank{"无核实记录"},style=MaterialTheme.typography.bodySmall)
++                    }
++                }
++            }
++        }
++    },confirmButton={TextButton(onClick=close){Text("完成")}})
++}
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
+index 53fa098..ef998b9 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/FavoritesScreen.kt
+@@ -82,7 +82,7 @@ fun FavoritesScreen(
+             FilterChip(shape = MaterialTheme.shapes.medium, selected = remoteMode && user != null, onClick = { if (user != null) remoteMode = true }, label = { Text("闲鱼收藏") }, enabled = user != null)
+             FilterChip(shape = MaterialTheme.shapes.medium, selected = !remoteMode || user == null, onClick = { remoteMode = false }, label = { Text("本机收藏") })
+             TextButton(onClick = { library = true }) { Text("浏览历史") }
+-            if (!remoteMode || user == null) TextButton(onClick = { library = false }) { Text("批量管理") }
++            if (!remoteMode || user == null) TextButton(onClick = { library = false }) { Text("对比与管理") }
+             if (remoteMode && user != null) {
+                 TextButton(onClick = { refresh++ }, enabled = !loading) { Text("刷新") }
+             }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+index bcf971a..2860be1 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import io.github.u0axuan.goofishlite.data.model.*
+ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.ui.platform.testTag
+ import androidx.compose.ui.text.style.TextOverflow
+@@ -76,7 +77,14 @@ fun HomeScreen(
+     var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
+     var favoriteVersion by remember { mutableIntStateOf(0) }
+     val quality by repository.local.qualityFilter.collectAsState()
+-    val visibleItems = remember(items, quality) { items.filterNot { quality.hides(it) } }
++    val viewed = remember(selectedItem, items) { repository.local.viewedItems().map { it.id }.toSet() }
++    var lens by browse.lens
++    var showAll by remember(items, quality, lens) { mutableStateOf(false) }
++    val prices = remember(selectedItem) { repository.local.verified() }
++    val resultSet = remember(items, quality, lens, viewed, prices, browse.submitted.value) {
++        discover(items, quality, browse.submitted.value, lens, viewed, prices)
++    }
++    val visibleItems = if (showAll) items else resultSet.shown
+     val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
+         repository.local.favorites().mapTo(hashSetOf()) { it.id }
+     }
+@@ -89,7 +97,7 @@ fun HomeScreen(
+             browse.toTop.value = 0
+         }
+     }
+-    val viewed = remember(selectedItem, items) { repository.local.viewedItems().map { it.id }.toSet() }
++
+     val scope = rememberCoroutineScope()
+ 
+     suspend fun fetchFirstPage() {
+@@ -147,7 +155,7 @@ fun HomeScreen(
+                 )
+             }.onSuccess { result ->
+                 val merged = (items + result.items).distinctBy { it.id }
+-                autoPage = merged.count { !quality.hides(it) } > items.count { !quality.hides(it) }
++                autoPage = discover(merged, quality, "", lens, viewed).shown.size > visibleItems.size
+                 items = merged
+                 page += 1
+                 hasMore = result.hasMore && result.items.isNotEmpty()
+@@ -199,7 +207,8 @@ fun HomeScreen(
+                 modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                 horizontalArrangement = Arrangement.spacedBy(8.dp)
+             ) {
+-                QualityFilterBar(repository.local, quality, items.size - visibleItems.size)
++                QualityFilterBar(repository.local, quality, resultSet.folded.size)
++                Folded(resultSet, showAll) { showAll = !showAll }
+                 listOf(
+                     R.string.category_digital to "数码",
+                     R.string.category_computer to "电脑配件",
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/LocalLibrary.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/LocalLibrary.kt
+index 042d1bd..9aa4cbd 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/LocalLibrary.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/LocalLibrary.kt
+@@ -48,6 +48,8 @@ fun LocalLibrary(repo: GoofishRepository, history: Boolean, logged: Boolean,
+                 Instant.ofEpochMilli(it.viewedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+         }
+     }
++    var comparing by remember { mutableStateOf(false) }
++    if (comparing) CompareItems(rows.values.flatten().filter { it.id in ids },repo.local) { comparing = false }
+     BackHandler { close() }
+     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+         Row(Modifier.fillMaxWidth()) {
+@@ -55,6 +57,7 @@ fun LocalLibrary(repo: GoofishRepository, history: Boolean, logged: Boolean,
+             TextButton(onClick = { ids = rows.values.flatten().map { it.id }.toSet() }) { Text("全选") }
+             TextButton(onClick = { confirm = true }, enabled = ids.isNotEmpty()) { Text("删除 (" + ids.size + ")") }
+         }
++        TextButton(enabled = ids.size in 2..4, onClick = { comparing = true }) { Text("对比所选商品（2–4 件）") }
+         OutlinedTextField(query, { query = it; ids = emptySet() }, singleLine = true,
+             label = { Text(if (history) "搜索浏览历史" else "搜索本机收藏") },
+             modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
+index 5383292..6de1ee5 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/MessagesScreen.kt
+@@ -1,4 +1,7 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.runtime.mutableStateMapOf
+ import io.github.u0axuan.goofishlite.data.model.mergeChat
+ import io.github.u0axuan.goofishlite.data.model.stableKey
+ import kotlinx.coroutines.delay
+@@ -58,6 +61,10 @@ fun MessagesScreen(
+     onUnreadCountChanged: (Int) -> Unit,
+     modifier: Modifier = Modifier
+ ) {
++    val account = user?.userId.orEmpty()
++    var pinned by remember(account) { mutableStateOf(repository.local.chatFlags(account,"pin")) }
++    var muted by remember(account) { mutableStateOf(repository.local.chatFlags(account,"mute")) }
++    val drafts = remember(user?.userId) { mutableStateMapOf<String,String>() }
+     var conversations by remember { mutableStateOf(emptyList<ChatConversation>()) }
+     var selected by remember { mutableStateOf<ChatConversation?>(null) }
+     var loading by remember { mutableStateOf(false) }
+@@ -83,8 +90,8 @@ fun MessagesScreen(
+         }
+         error = "消息连接已中断，请点击刷新重试。"
+     }
+-    LaunchedEffect(conversations) {
+-        onUnreadCountChanged(conversations.sumOf { it.unreadCount })
++    LaunchedEffect(conversations,muted) {
++        onUnreadCountChanged(conversations.filterNot { it.id in muted }.sumOf { it.unreadCount })
+     }
+ 
+     LaunchedEffect(user?.userId, refresh) {
+@@ -128,6 +135,7 @@ fun MessagesScreen(
+             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                 Text("消息通过闲鱼直接收发", modifier = Modifier.weight(1f),
+                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++
+                 TextButton(onClick = { refresh = !refresh }, enabled = !loading) { Text("刷新") }
+             }
+         }
+@@ -149,7 +157,7 @@ fun MessagesScreen(
+                     modifier = Modifier.fillMaxSize()
+                 ) {
+                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-                        items(conversations, key = { it.id }) { conversation ->
++                        items(conversations.sortedByDescending { it.id in pinned }, key = { it.id }) { conversation ->
+                             Card(
+                                 onClick = { selected = conversation },
+                                 modifier = Modifier.fillMaxWidth(),
+@@ -159,9 +167,20 @@ fun MessagesScreen(
+                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                         Text(conversation.peerName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+-                                        if (conversation.unreadCount > 0) Text("${conversation.unreadCount} 条未读", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
++                                        if (conversation.unreadCount > 0 && conversation.id !in muted) Text("${conversation.unreadCount} 条未读", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                     }
+                                     Text(conversation.lastMessage.ifBlank { conversation.itemTitle.ifBlank { "开始聊天" } }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                                    Row {
++                                        val id = conversation.id
++                                        TextButton(onClick = {
++                                            pinned = if (id in pinned) pinned-id else pinned+id
++                                            repository.local.setChatFlags(account,"pin",pinned)
++                                        }) { Text(if(id in pinned) "取消置顶" else "置顶") }
++                                        TextButton(onClick = {
++                                            muted = if (id in muted) muted-id else muted+id
++                                            repository.local.setChatFlags(account,"mute",muted)
++                                        }) { Text(if(id in muted) "恢复角标" else "隐藏角标") }
++                                    }
+                                     if (conversation.itemTitle.isNotBlank()) Text("关联商品：${conversation.itemTitle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                 }
+                             }
+@@ -176,6 +195,7 @@ fun MessagesScreen(
+         ChatDetailSheet(
+             repository = repository,
+             conversation = conversation,
++            drafts = drafts,
+             currentUserId = user?.userId.orEmpty(),
+             onDismiss = { selected = null },
+             onMessageSent = { refresh = !refresh }
+@@ -188,14 +208,20 @@ fun MessagesScreen(
+ private fun ChatDetailSheet(
+     repository: GoofishRepository,
+     conversation: ChatConversation,
++    drafts: MutableMap<String,String>,
+     currentUserId: String,
+     onDismiss: () -> Unit,
+     onMessageSent: () -> Unit
+ ) {
+     var messages by remember(conversation.id) { mutableStateOf(emptyList<ChatMessage>()) }
+     val chatList = rememberLazyListState()
+-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) chatList.scrollToItem(messages.lastIndex) }
+-    var text by remember(conversation.id) { mutableStateOf("") }
++
++    var text by remember(conversation.id) { mutableStateOf(drafts[conversation.id].orEmpty()) }
++    var find by remember(conversation.id) { mutableStateOf("") }
++    var finding by remember { mutableStateOf(false) }
++    val matched = remember(messages, find) { messages.filter { it.text.contains(find.trim(),true) } }
++    LaunchedEffect(matched.size,find) { if (matched.isNotEmpty()) chatList.scrollToItem(if (find.isBlank()) matched.lastIndex else 0) }
++    androidx.compose.runtime.SideEffect { drafts[conversation.id] = text }
+     var loading by remember(conversation.id) { mutableStateOf(true) }
+     var failed by remember(conversation.id) { mutableStateOf(false) }
+     var sending by remember(conversation.id) { mutableStateOf(false) }
+@@ -238,9 +264,11 @@ private fun ChatDetailSheet(
+                     Text(conversation.peerName, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                     if (conversation.itemTitle.isNotBlank()) Text("商品：${conversation.itemTitle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                 }
++                TextButton(onClick = { finding = !finding; find = "" }) { Text("查找") }
+                 TextButton(onClick = { refresh = !refresh }, enabled = !loading) { Text("刷新") }
+             }
+             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
++            if (finding) OutlinedTextField(find,{find=it},label={ Text("已加载记录 · "+matched.size+" 条匹配") }, singleLine=true)
+             if (loading && messages.isEmpty()) {
+                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                     CircularProgressIndicator()
+@@ -250,7 +278,7 @@ private fun ChatDetailSheet(
+                 EmptyState(modifier = Modifier.weight(1f), message = "还没有读取到文字消息。可以发送第一条消息。")
+             } else {
+                 LazyColumn(state = chatList, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+-                    items(messages, key = { it.stableKey() }) { message ->
++                    items(matched, key = { it.stableKey() }) { message ->
+                         Row(
+                             modifier = Modifier.fillMaxWidth(),
+                             horizontalArrangement = if (message.isMine || message.senderId == currentUserId) Arrangement.End else Arrangement.Start
+@@ -260,6 +288,11 @@ private fun ChatDetailSheet(
+                     }
+                 }
+             }
++            if (text.isEmpty() && !finding) Row(Modifier.horizontalScroll(rememberScrollState())) {
++                listOf("你好，还在吗？","有维修记录吗？","能发细节图吗？","可以自提吗？").forEach { reply ->
++                    TextButton(onClick = { text = reply; failed = false }) { Text(reply) }
++                }
++            }
+             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                 OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                     value = text,
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
+index a5fc7d5..d4d05c5 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/QualityFilterBar.kt
+@@ -27,6 +27,16 @@ fun QualityFilterBar(store: LocalDataStore, filter: QualityFilter, hiddenCount:
+                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                     Text("仅过滤本机首页与搜索，不影响账号收藏或闲鱼数据。规则可能误判，可随时关闭。",
+                         style = MaterialTheme.typography.bodySmall)
++                    Row {
++                        TextButton(onClick = { draft = QualityFilter(blocked = draft.blocked); words = "" }) { Text("标准") }
++                        TextButton(onClick = { draft = draft.copy(enabled = true, suspicious = true, clean = true, hideOffers = true) }) { Text("纯净") }
++                    }
++                    FilterToggle("折叠重复图文、疑似商家和配件", draft.clean) { draft = draft.copy(clean = it) }
++                    draft.blocked.sorted().forEach { key ->
++                        TextButton(onClick = { draft = draft.copy(blocked = draft.blocked - key) }) {
++                            Text("恢复" + (if (key.startsWith("item:")) "商品 " else "卖家 ") + key.substringAfter(":"))
++                        }
++                    }
+                     FilterToggle("启用过滤", draft.enabled) { draft = draft.copy(enabled = it) }
+                     FilterToggle("明显广告、引流和非交易内容", draft.suspicious) { draft = draft.copy(suspicious = it) }
+                     FilterToggle("隐藏求购及回收广告", draft.hideOffers) { draft = draft.copy(hideOffers = it) }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+index d944e20..f767d93 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
+@@ -1,4 +1,5 @@
+ package io.github.u0axuan.goofishlite.ui.screens
++import io.github.u0axuan.goofishlite.data.model.*
+ import androidx.compose.runtime.snapshotFlow
+ import kotlinx.coroutines.flow.first
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -94,7 +95,14 @@ fun SearchScreen(
+     var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
+     var favoriteVersion by remember { mutableIntStateOf(0) }
+     val quality by repository.local.qualityFilter.collectAsState()
+-    val visibleItems = remember(items, quality) { items.filterNot { quality.hides(it) } }
++    val viewed = remember(selectedItem, items) { repository.local.viewedItems().map { it.id }.toSet() }
++    var lens by browse.lens
++    var showAll by remember(items, quality, lens) { mutableStateOf(false) }
++    val prices = remember(selectedItem) { repository.local.verified() }
++    val resultSet = remember(items, quality, lens, viewed, prices, browse.submitted.value) {
++        discover(items, quality, browse.submitted.value, lens, viewed, prices)
++    }
++    val visibleItems = if (showAll) items else resultSet.shown
+     val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
+         repository.local.favorites().mapTo(hashSetOf()) { it.id }
+     }
+@@ -107,7 +115,7 @@ fun SearchScreen(
+             browse.toTop.value = 0
+         }
+     }
+-    val viewed = remember(selectedItem, items) { repository.local.viewedItems().map { it.id }.toSet() }
++
+     val scope = rememberCoroutineScope()
+ 
+     fun runSearch(reset: Boolean = true) {
+@@ -119,6 +127,7 @@ fun SearchScreen(
+         if (reset) {
+             autoPage = true
+             page = 0
++            browse.fresh.value = emptySet()
+             submitted = keyword
+             items = emptyList()
+             hasMore = false
+@@ -140,7 +149,9 @@ fun SearchScreen(
+                 .onSuccess { result ->
+                     val oldCount = visibleItems.size
+                     items = if (reset) result.items.distinctBy { it.id } else (items + result.items).distinctBy { it.id }
+-                    autoPage = reset || items.count { !quality.hides(it) } > oldCount
++                    val next = discover(items, quality, keyword, lens, viewed, prices)
++                    autoPage = reset || next.shown.size > oldCount
++                    if (reset) browse.fresh.value = repository.local.refreshPlan(browse.plan(), next.shown.map { it.id }.toSet())
+                     page = targetPage
+                     hasMore = result.hasMore && result.items.isNotEmpty()
+                     if (reset) { repository.local.addSearchHistory(keyword); history = repository.local.searchHistory() }
+@@ -213,11 +224,14 @@ fun SearchScreen(
+             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); runSearch(true) })
+         )
+         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+-            QualityFilterBar(repository.local, quality, items.size - visibleItems.size)
+-            if (minPrice.isNotBlank() || maxPrice.isNotBlank() || publishDays.isNotBlank() || quickFilters.isNotEmpty() || sortField.isNotBlank()) {
++            SearchPlans(browse, repository.local, loading) { runSearch() }
++            QualityFilterBar(repository.local, quality, resultSet.folded.size)
++                Folded(resultSet, showAll) { showAll = !showAll }
++            if (lens != Lens() || minPrice.isNotBlank() || maxPrice.isNotBlank() || publishDays.isNotBlank() || quickFilters.isNotEmpty() || sortField.isNotBlank()) {
+                 TextButton(enabled = !loading, onClick = {
+                     minPrice = ""
+                     maxPrice = ""
++                    lens = Lens()
+                     publishDays = ""
+                     quickFilters = emptySet()
+                     sortField = ""
+@@ -340,7 +354,7 @@ fun SearchScreen(
+             }
+         } else {
+             items(visibleItems, key = { it.id }) { item ->
+-                ProductGridCard(item = item, viewed = item.id in viewed, onHide = { hiding = item }, isFavorite = item.id in favoriteIds,
++                ProductGridCard(item = item, fresh = item.id in browse.fresh.value, viewed = item.id in viewed, onHide = { hiding = item }, isFavorite = item.id in favoriteIds,
+                     onClick = { selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
+             }
+             if (hasMore) item(key = "search-more", span = StaggeredGridItemSpan.FullLine) {
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SkuPricePanel.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SkuPricePanel.kt
+index e917440..839921f 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SkuPricePanel.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SkuPricePanel.kt
+@@ -40,6 +40,10 @@ fun SkuPricePanel(item: GoofishItem, summary: SkuSummary?, modifier: Modifier =
+         Text(selectedRow?.priceText ?: range ?: item.price.ifBlank { "价格暂无" },
+             style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary,
+             modifier = Modifier.testTag("detail-price"))
++        val cheapest = summary?.rows?.filter { (it.quantity ?: 0) > 0 && it.cents != null }?.minByOrNull { it.cents!! }
++        if (range != null && cheapest != null && listOf("定金","订金","包装盒","保护壳","配件","手机壳").any { it in cheapest.label }) {
++            Text("最低价对应「" + cheapest.label + "」，请核对是否为所需商品。", color = MaterialTheme.colorScheme.error)
++        }
+         if (summary?.rows?.isNotEmpty() == true) {
+             Text("选择实际规格（" + summary.rows.size + " 项）", style = MaterialTheme.typography.titleMedium)
+             if (range == null) Text("部分规格价格或库存未返回，无法确认完整价格区间。",
+diff --git a/app/src/main/res/values-en/strings.xml b/../base70/src/main/res/values-en/strings.xml
+deleted file mode 100644
+index 630a5f6..0000000
+--- a/app/src/main/res/values-en/strings.xml
++++ /dev/null
+@@ -1,42 +0,0 @@
+-<resources>
+-    <string name="app_name">Goofish Lite</string>
+-    <string name="tab_home">Home</string>
+-    <string name="tab_search">Search</string>
+-    <string name="tab_favorites">Saved</string>
+-    <string name="tab_messages">Messages</string>
+-    <string name="tab_profile">Profile</string>
+-    <string name="home_headline">Find better things, keep it simple</string>
+-    <string name="home_subtitle">A lightweight client focused on everyday second-hand shopping.</string>
+-    <string name="home_feed_title">Discover great finds</string>
+-    <string name="home_feed_subtitle">See what is worth picking up today</string>
+-    <string name="home_feed_login_title">Sign in for personalized picks</string>
+-    <string name="home_feed_login_desc">Home shows items recommended by Goofish. No manual search is needed. Your login credentials stay on this device.</string>
+-    <string name="home_feed_loading">Loading recommendations…</string>
+-    <string name="publish_action">Sell</string>
+-    <string name="clear_action">Clear</string>
+-    <string name="search_hint">Search products, brands or models</string>
+-    <string name="search_action">Search</string>
+-    <string name="quick_categories">Quick categories</string>
+-    <string name="category_digital">Electronics</string>
+-    <string name="category_computer">PC parts</string>
+-    <string name="category_home">Home</string>
+-    <string name="category_games">Games</string>
+-    <string name="category_sports">Sports</string>
+-    <string name="recent_searches">Recent searches</string>
+-    <string name="empty_title">Nothing here yet</string>
+-    <string name="empty_favorites">Saved items will appear here after sign-in.</string>
+-    <string name="empty_messages">Your Goofish conversations will appear here after sign-in.</string>
+-    <string name="empty_search">Browse personalized picks on Home, or search for a specific item here.</string>
+-    <string name="profile_guest">Not signed in</string>
+-    <string name="profile_guest_desc">Sign in to manage saved items, messages and listings.</string>
+-    <string name="login_action">Sign in to Goofish</string>
+-    <string name="login_pending_title">Sign-in is being validated</string>
+-    <string name="login_pending_message">Sign in with a QR code. The app will never ask you to enter or paste your account password.</string>
+-    <string name="login_pending_confirm">Got it</string>
+-    <string name="about_title">About Goofish Lite</string>
+-    <string name="about_subtitle">Unofficial lightweight client · Open source</string>
+-    <string name="official_app_note">Use the official Goofish app for payments, refunds and escrow transactions.</string>
+-    <string name="search_preview_note">Live product search and detail endpoints are connected. Sign in to use account features.</string>
+-    <string name="status_api_pending">Live product search connected</string>
+-    <string name="status_local_only">Local UI preview only</string>
+-</resources>
+diff --git a/app/src/test/java/io/github/u0axuan/goofishlite/BrowseTest.kt b/app/src/test/java/io/github/u0axuan/goofishlite/BrowseTest.kt
+index e554058..1cddd9b 100644
+--- a/app/src/test/java/io/github/u0axuan/goofishlite/BrowseTest.kt
++++ b/app/src/test/java/io/github/u0axuan/goofishlite/BrowseTest.kt
+@@ -21,4 +21,27 @@ class BrowseTest {
+         assertEquals(2,mergeChat(listOf(one.copy(id="")),listOf(two.copy(id=""))).size)
+         assertEquals(2,mergeChat(listOf(local),listOf(two.copy(conversationId="other"))).size)
+     }
++
++    @Test fun collapseWithEvidenceAndOptOut() {
++        val a = GoofishItem("a","iPhone 15","¥100","https://example.org/a?size=100")
++        val b = a.copy(id="b",imageUrl="https://example.org/a?size=500")
++        val c = a.copy(id="c",title="iPhone 15 手机壳")
++        val rows = listOf(a,b,c)
++        val filter = QualityFilter(clean=true)
++        assertEquals(listOf(a),discover(rows,filter,"iphone",Lens(),emptySet()).shown)
++        assertEquals(3,discover(rows,QualityFilter(),"iphone",Lens(),emptySet()).shown.size)
++        assertEquals(listOf(c),discover(rows,filter,"手机壳",Lens(must="手机壳"),emptySet()).shown)
++    }
++    @Test fun searchPlanRoundtripAndLocalSorting() {
++        val w = Watch("耳机",Lens("耳机","维修","西安",true,true),"20","300","7",setOf("filterPersonal"),"create","desc")
++        assertEquals(w,Watch.decode(w.encode()))
++        val a=GoofishItem("a","耳机","¥12")
++        val b=a.copy(id="b",location="西安")
++        val c=a.copy(id="c",title="维修耳机")
++        val d=a.copy(id="d")
++        assertEquals(listOf(b,d,a),discover(listOf(a,c,d,b),QualityFilter(),w.query,w.lens,emptySet(), mapOf("d" to 900L)).shown)
++        assertEquals(1250L,listingCents("¥12.50"))
++        assertNull(listingCents("¥0.01起"))
++        assertNull(listingCents("-5"))
++    }
+ }

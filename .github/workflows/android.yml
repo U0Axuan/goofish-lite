@@ -87,6 +87,8 @@ jobs:
         run: git apply source/v060/android.patch
       - name: Apply v0.6.1 phone login
         run: git apply source/v061/android.patch
+      - name: Apply discovery and comparison v0.7.0
+        run: git apply source/v070/android.patch
       - name: Package editable Android source snapshot
         run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4
