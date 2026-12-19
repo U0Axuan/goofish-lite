@@ -32,6 +32,27 @@ class ProductUiTest {
         ItemSku("2","型号：手机整机",239900,2),
         ItemSku("3","型号：无库存配件",1,0)
     ),true)
+    @Test fun localPriceFilters() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val sample = GoofishItem("drop-test", "便携显示器", "¥399", location = "上海")
+        val local = repo.local
+        if (!local.isFavorite(sample.id)) local.toggleFavorite(sample)
+        try {
+            for (price in listOf("399","299","299","面议")) {
+                local.observePrice(sample.copy(price = price), SkuSummary())
+            }
+            assertEquals(10000L, local.savedPrices().getValue(sample.id).drop)
+            rule.setContent { GoofishLiteTheme { FavoritesScreen(repo, null, {}) } }
+            rule.onNodeWithText("只看降价").performClick()
+            rule.onNodeWithText("降 ¥100", substring = true).assertIsDisplayed()
+            capture("DROPS")
+            rule.onNode(hasSetTextAction()).performTextInput("不存在的商品")
+            rule.onNodeWithText("重置筛选").performClick()
+            rule.onNodeWithText(sample.title).assertExists()
+        } finally {
+            if (local.isFavorite(sample.id)) local.toggleFavorite(sample)
+        }
+    }
     @Test fun selectActualVariantInsteadOfLowestPrice() {
         rule.setContent {
             MaterialTheme { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { SkuPricePanel(item,summary) } }

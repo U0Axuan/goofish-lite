@@ -27,7 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.github.u0axuan.goofishlite.data.model.GoofishItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.u0axuan.goofishlite.data.model.*
 import io.github.u0axuan.goofishlite.data.model.UserProfile
 import io.github.u0axuan.goofishlite.data.repository.GoofishRepository
 import kotlinx.coroutines.launch
@@ -77,7 +79,15 @@ fun FavoritesScreen(
     }
 
     val favoriteIds = remember(localItems) { localItems.map { it.id }.toSet() }
-    val displayedItems = if (remoteMode && user != null) remoteItems else localItems
+    val remote = remoteMode && user != null
+    var query by rememberSaveable { mutableStateOf("") }
+    var dropsOnly by rememberSaveable { mutableStateOf(false) }
+    var order by rememberSaveable { mutableStateOf(SavedOrder.RECENT) }
+    val prices = remember(favoriteVersion) { repository.local.savedPrices() }
+    val displayedItems = if (remote) remoteItems else remember(localItems, prices, query, dropsOnly, order) {
+        filterSaved(localItems, prices, query, dropsOnly, order)
+    }
+    val dateFormat = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()) }
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(shape = MaterialTheme.shapes.medium, selected = remoteMode && user != null, onClick = { if (user != null) remoteMode = true }, label = { Text(localized("闲鱼收藏","Account")) }, enabled = user != null)
@@ -88,16 +98,46 @@ fun FavoritesScreen(
                 TextButton(onClick = { refresh++ }, enabled = !loading) { Text(localized("刷新","Refresh")) }
             }
         }
+        if (!remote && localItems.isNotEmpty()) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                label = { Text(localized("搜商品、卖家或地区","Title, seller or location")) },
+                trailingIcon = if (query.isEmpty()) null else {
+                    { TextButton(onClick = { query = "" }) { Text(localized("清空","Clear")) } }
+                }
+            )
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = dropsOnly, onClick = { dropsOnly = !dropsOnly },
+                    shape = MaterialTheme.shapes.medium, label = { Text(localized("只看降价","Drops only")) })
+                SavedOrder.entries.forEach { option ->
+                    FilterChip(selected = order == option, onClick = { order = option },
+                        shape = MaterialTheme.shapes.medium, label = { Text(when (option) {
+                            SavedOrder.RECENT -> localized("最新收藏","Newest")
+                            SavedOrder.CHEAPEST -> localized("价格最低","Lowest price")
+                            SavedOrder.LARGEST_DROP -> localized("降额最大","Biggest drop")
+                        }) })
+                }
+            }
+        }
         Text(
-            if (remoteMode && user != null) localized("账号收藏 · ${remoteItems.size}","Account · ${remoteItems.size}") else localized("本机收藏 · ${localItems.size}","Local · ${localItems.size}"),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(vertical = 8.dp)
+            if (remote) localized("账号收藏 · ${remoteItems.size}","Account · ${remoteItems.size}")
+            else localized("本机收藏 · ${displayedItems.size}/${localItems.size}","Local · ${displayedItems.size}/${localItems.size}"),
+            style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 8.dp)
         )
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (loading && displayedItems.isEmpty()) {
+        if (remote && error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (remote && loading && displayedItems.isEmpty()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                 CircularProgressIndicator()
                 Text(localized("正在同步收藏…","Syncing…"), style = MaterialTheme.typography.bodySmall)
+            }
+        } else if (!remote && displayedItems.isEmpty() && localItems.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(if (dropsOnly) localized("没有匹配的降价记录。打开详情可记录挂牌价，价格变化后可比较。","No matching drops. Revisit details to record price changes.")
+                    else localized("没有匹配的收藏","No matches"))
+                TextButton(onClick = { query = ""; dropsOnly = false; order = SavedOrder.RECENT }) {
+                    Text(localized("重置筛选","Reset filters"))
+                }
             }
         } else if (displayedItems.isEmpty()) {
             EmptyState(
@@ -106,9 +146,19 @@ fun FavoritesScreen(
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!remote) item {
+                    Text(localized("按最近两次不同挂牌价比较，打开详情更新。多规格展示价仅供参考。","Compares distinct asking prices recorded on detail visits. Variant prices may differ."),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 items(displayedItems, key = { it.id }) { item ->
+                    val price = if (remote) null else prices[item.id]
                     ProductCard(
-                        item = item,
+                        item = if (price == null) item else item.copy(price = formatCents(price.latest)),
+                        priceNote = price?.let {
+                            val time = dateFormat.format(java.util.Date(it.observedAt))
+                            val change = if (it.drop > 0) localized("降 ${formatCents(it.drop)} · ","Down ${formatCents(it.drop)} · ") else ""
+                            change + localized("记录于 $time","Seen $time")
+                        },
                         isFavorite = item.id in favoriteIds,
                         onClick = { selectedItem = item },
                         onFavoriteClick = {
@@ -148,7 +198,7 @@ fun FavoritesScreen(
         ItemDetailSheet(
             item = item,
             repository = repository,
-            onDismiss = { selectedItem = null },
+            onDismiss = { selectedItem = null; favoriteVersion++ },
             onFavoriteChanged = { favoriteVersion++ },
             isLoggedIn = user != null,
             onContactSeller = onContactSeller

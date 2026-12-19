@@ -106,7 +106,8 @@ fun ProductCard(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showFavorite: Boolean = true
+    showFavorite: Boolean = true,
+    priceNote: String? = null
 ) {
     Card(
         onClick = onClick,
@@ -135,6 +136,7 @@ fun ProductCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 ListingPrice(item, Modifier.fillMaxWidth())
+                if (priceNote != null) Text(priceNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 val meta = listOf(item.location, item.sellerName).filter { it.isNotBlank() }.joinToString(" · ")
                 if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (item.wantCount.isNotBlank()) Text(localized("${item.wantCount} 人想要","${item.wantCount} interested"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

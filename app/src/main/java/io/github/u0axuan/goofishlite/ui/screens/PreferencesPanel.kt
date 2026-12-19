@@ -55,7 +55,7 @@ fun PreferencesPanel(account:String) {
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         AlertDialog(onDismissRequest={license=""},title={Text(localized("许可与源码","License & source"))},text={
             key(license) { Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.8.1")}) { Text(localized("查看对应源码","View source")) }
+                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.9.0")}) { Text(localized("查看对应源码","View source")) }
                 TextButton(onClick={license="THIRD_PARTY_NOTICES.md"}) { Text(localized("第三方声明","Third-party notices")) }
                 TextButton(onClick={license="Apache-2.0.txt"}) { Text("Apache 2.0") }
                 Text("© 2026 U0Axuan & contributors")

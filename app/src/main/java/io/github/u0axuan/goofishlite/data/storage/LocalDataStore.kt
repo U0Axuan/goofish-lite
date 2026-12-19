@@ -66,6 +66,9 @@ class LocalDataStore(context: Context) {
         val data = prices()
         val row = data.optJSONObject(item.id) ?: JSONObject()
         val latest = listingCents(item.price)
+        // An unavailable price must not renew an older observation.
+        if (!row.has("priceAt")) row.put("priceAt", row.optLong("at"))
+        if (latest != null) row.put("priceAt", System.currentTimeMillis())
         if (latest != null && latest != row.optLong("now")) {
             row.put("was",row.optLong("now")).put("now",latest)
         }
@@ -76,6 +79,17 @@ class LocalDataStore(context: Context) {
         if (data.length() > 400) data.keys().asSequence().minByOrNull { data.optJSONObject(it)?.optLong("at") ?: 0L }?.let { data.remove(it) }
         preferences.edit().putString("quotes",data.toString()).apply()
     }
+    fun savedPrices(): Map<String, SavedPrice> {
+        val data = prices()
+        return data.keys().asSequence().mapNotNull { id ->
+            val row = data.optJSONObject(id) ?: return@mapNotNull null
+            val latest = row.optLong("now")
+            if (latest <= 0) null else id to SavedPrice(
+                row.optLong("was"), latest, row.optLong("priceAt", row.optLong("at"))
+            )
+        }.toMap()
+    }
+
     fun verified():Map<String,Long> {
         val data = prices()
         return data.keys().asSequence().mapNotNull { id ->
