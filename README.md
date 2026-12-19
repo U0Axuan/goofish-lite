@@ -1,6 +1,6 @@
 # Goofish Lite
 
-独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.8.0**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
+独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.8.1**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
 
 ## 产品边界
 - Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 17（API 37.1）。
@@ -46,13 +46,15 @@
 0.3.0-beta1 是 CI Debug 包，应用 ID 为 `io.github.u0axuan.goofishlite.debug`。0.4.0-beta1 首个公开公测包使用正式应用 ID `io.github.u0axuan.goofishlite`，因此会与旧 Debug 包并存，不需要卸载旧版。两者应用数据相互独立，需要在新公测版中重新扫码登录。确认新版本正常后，再自行卸载旧 Debug 包即可。0.5.0-beta1 沿用 0.4.0-beta1 的正式应用 ID 和公测签名，可直接覆盖升级。
 
 ## 正式发行与已知限制
-v0.8.0 是 GitHub 正式发行目标；正式版默认仅接收正式更新，公测版可覆盖升级。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
+v0.8.1 是 GitHub 正式发行目标；正式版默认仅接收正式更新，公测版可覆盖升级。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
 
 ## 许可与构建
 
-[非商业与修改公开许可 1.0](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+Copyright © 2026 U0Axuan 及各自贡献者。
 
-仅限非商业使用。修改版须公开完整可构建源码、保留原署名并沿用同一许可。即使只在内部使用也适用。个人正常处理自用闲置物品不受影响。此许可限制商用，不属于 OSI 开源许可。
+自 v0.8.1 起，本项目原创内容采用 [CC BY-NC-SA 4.0 国际许可](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)（署名－非商业性使用－相同方式共享）。[许可全文](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+仅限非商业使用。分享时须按许可要求署名、提供许可信息并注明修改。分享改编作品时须使用相同或许可允许的兼容许可。协议不要求公开私人修改，也不强制随 APK 提供源码。Creative Commons [不推荐将 CC 许可用于软件](https://creativecommons.org/faq/#can-i-apply-a-creative-commons-license-to-software)。第三方组件适用各自的许可，历史版本保留其随附许可。
 
 从 0.8.0 起，直接检出仓库即可编译，app/src 为当前源代码。source 仅保留早期版本的构建档案，不参与编译。请勿把签名密钥或用户数据放入仓库。
 

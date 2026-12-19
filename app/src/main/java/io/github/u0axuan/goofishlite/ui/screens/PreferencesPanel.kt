@@ -46,7 +46,7 @@ fun PreferencesPanel(account:String) {
             }) { Text(if(enabled) localized("关闭订阅提醒","Disable alerts") else localized("开启订阅提醒","Enable alerts")) }
             if(denied) Text(localized("请在系统设置中允许通知。","Allow notifications in system settings."))
             TextButton(onClick={sale=true}) { Text(localized("我的成交价统计","My sale prices")) }
-            Text(localized("仅限非商业使用，修改后必须公开完整源码并沿用同一许可。","Noncommercial use only. Publish full modified source under the same license."),style=MaterialTheme.typography.bodySmall)
+            Text(localized("CC BY-NC-SA 4.0 · 署名、非商业性使用、相同方式共享。分享时请注明修改。协议不强制提供源码。","CC BY-NC-SA 4.0 · Credit the authors, use noncommercially, indicate changes and share alike. Source disclosure is not required."),style=MaterialTheme.typography.bodySmall)
             TextButton(onClick={license="LICENSE"}) { Text(localized("许可与源码","License & source")) }
         }
     }
@@ -55,9 +55,11 @@ fun PreferencesPanel(account:String) {
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         AlertDialog(onDismissRequest={license=""},title={Text(localized("许可与源码","License & source"))},text={
             key(license) { Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.8.0")}) { Text(localized("查看对应源码","View source")) }
+                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.8.1")}) { Text(localized("查看对应源码","View source")) }
                 TextButton(onClick={license="THIRD_PARTY_NOTICES.md"}) { Text(localized("第三方声明","Third-party notices")) }
                 TextButton(onClick={license="Apache-2.0.txt"}) { Text("Apache 2.0") }
+                Text("© 2026 U0Axuan & contributors")
+                TextButton(onClick={uri.openUri("https://creativecommons.org/licenses/by-nc-sa/4.0/")}) { Text("CC BY-NC-SA 4.0") }
                 Text(page,style=MaterialTheme.typography.bodySmall)
             } }
         },confirmButton={TextButton(onClick={license=""}) { Text(localized("关闭","Close")) }})

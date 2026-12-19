@@ -126,3 +126,6 @@ source/v070/android.patch 接续 v061。versionCode 14。新增过滤、订阅�
 
 ## 0.8.0
 app/src 为当前源码，旧还原脚本已退出工作流。scripts/verify-upgrade.sh 检查 0.7.0 升级和冷启动。发布结果见 Actions。签名优先读取仓库密钥，缺失时只读原缓存。
+
+## 0.8.1
+SPDX CC-BY-NC-SA-4.0 标准许可正文，未增加附加条款。根目录与应用资产逐字节比对。升级起点为 0.8.0。
