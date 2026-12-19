@@ -1,0 +1,312 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 813eb12..916f502 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -13,8 +13,8 @@ android {
+         applicationId = "io.github.u0axuan.goofishlite"
+         minSdk = 30
+         targetSdk = 37
+-        versionCode = 12
+-        versionName = "0.6.0"
++        versionCode = 13
++        versionName = "0.6.1"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+     }
+ 
+diff --git a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+index 71a3e0e..3e3993a 100644
+--- a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
++++ b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
+@@ -160,4 +160,22 @@ class ProductUiTest {
+             rule.onNodeWithText(item.title, useUnmergedTree = true).assertExists()
+         } finally { repo.local.setQualityFilter(old) }
+     }
++
++    @Test fun phoneLoginIsRestrictedToOfficialPackage() {
++        val action = requireNotNull(PhoneLogin.intent("https://passport.goofish.com/login?test=1"))
++        assertEquals("com.taobao.idlefish", action.getPackage())
++        assertNull(PhoneLogin.intent("https://goofish.com.example.org/login"))
++        assertNull(PhoneLogin.intent("https://a@goofish.com/login"))
++        assertNull(PhoneLogin.intent("intent://example"))
++    }
++    @Test fun temporaryLoginImageIsRemoved() {
++        val context = InstrumentationRegistry.getInstrumentation().targetContext
++        val bitmap = android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888)
++        kotlinx.coroutines.runBlocking { PhoneLogin.temporary(context, bitmap) }
++        val prefs = context.getSharedPreferences("temporary_qr",0)
++        val uri = android.net.Uri.parse(requireNotNull(prefs.getString("uri",null)))
++        PhoneLogin.cleanup(context)
++        rule.waitUntil(5000) { !prefs.contains("uri") }
++        assertTrue(context.contentResolver.query(uri,null,null,null,null)?.use { it.count == 0 } != false)
++    }
+ }
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 3a0a0f3..1b24d87 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -9,6 +9,7 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
++    <queries><package android:name="com.taobao.idlefish" /></queries>
+     <application
+         android:icon="@mipmap/ic_launcher"
+         android:roundIcon="@mipmap/ic_launcher"
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/MainActivity.kt b/app/src/main/java/io/github/u0axuan/goofishlite/MainActivity.kt
+index 17b758c..692c476 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/MainActivity.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/MainActivity.kt
+@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
++        io.github.u0axuan.goofishlite.ui.screens.PhoneLogin.cleanup(applicationContext)
+         enableEdgeToEdge()
+         repository = GoofishRepository(applicationContext)
+         setContent {
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/data/repository/GoofishRepository.kt b/app/src/main/java/io/github/u0axuan/goofishlite/data/repository/GoofishRepository.kt
+index ef9aae1..9c8aeae 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/data/repository/GoofishRepository.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/data/repository/GoofishRepository.kt
+@@ -19,6 +19,21 @@ import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ 
+ class GoofishRepository(context: Context) {
++    private val times = context.getSharedPreferences("session_times", 0)
++    private val _verified = MutableStateFlow(times.getLong("verified", 0L))
++    val verified = _verified.asStateFlow()
++    private val _signedIn = MutableStateFlow(times.getLong("login", 0L))
++    val signedIn = _signedIn.asStateFlow()
++    private fun record(newLogin: Boolean) {
++        val now = System.currentTimeMillis()
++        val edit = times.edit().putLong("verified", now)
++        _verified.value = now
++        if (newLogin) {
++            _signedIn.value = now
++            edit.putLong("login", now)
++        }
++        edit.apply()
++    }
+     private val store = SecureCookieStore(context.applicationContext)
+     private val sessionLock = Mutex()
+     private val stateLock = Any()
+@@ -79,6 +94,7 @@ class GoofishRepository(context: Context) {
+                     if (epoch != generation || loginInProgress) return@withLock _user.value
+                     if (profile.userId.isBlank() || api.myUserId().isBlank()) throw GoofishApiException("账号信息不完整，请稍后验证。")
+                     activeId = api.myUserId()
++                    record(false)
+                     _user.value = profile
+                     try { api.withCookieSnapshot { store.save(it) }; storageFailed = false }
+                     catch (_: Exception) { storageFailed = true }
+@@ -149,6 +165,7 @@ class GoofishRepository(context: Context) {
+                 initialized = true
+                 lastCheck = SystemClock.elapsedRealtime()
+                 storageFailed = false
++                record(true)
+                 _user.value = profile
+                 _sessionStatus.value = "会话有效 · 已验证"
+                 profile
+@@ -164,6 +181,9 @@ class GoofishRepository(context: Context) {
+         im.disconnect()
+         api.clearCookies()
+         store.clear()
++        times.edit().clear().apply()
++        _signedIn.value = 0L
++        _verified.value = 0L
+         _user.value = null
+         _sessionStatus.value = "已主动退出登录"
+     }
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PhoneLogin.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PhoneLogin.kt
+new file mode 100644
+index 0000000..dc877f3
+--- /dev/null
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/PhoneLogin.kt
+@@ -0,0 +1,60 @@
++package io.github.u0axuan.goofishlite.ui.screens
++
++import android.content.ContentValues
++import android.content.Context
++import android.content.Intent
++import android.graphics.Bitmap
++import android.net.Uri
++import android.provider.MediaStore
++import kotlinx.coroutines.*
++
++object PhoneLogin {
++    const val PACKAGE = "com.taobao.idlefish"
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val lock = Any()
++    private fun prefs(c: Context) = c.getSharedPreferences("temporary_qr", 0)
++    fun intent(code: String): Intent? {
++        val uri = Uri.parse(code)
++        val host = uri.host?.lowercase() ?: return null
++        if (uri.scheme != "https" || uri.userInfo != null || uri.port !in listOf(-1,443)) return null
++        if (listOf("goofish.com", "taobao.com", "alibaba.com").none { host == it || host.endsWith(".$it") }) return null
++        return Intent(Intent.ACTION_VIEW, uri).setPackage(PACKAGE).addCategory(Intent.CATEGORY_BROWSABLE)
++    }
++
++    fun cleanup(context: Context) {
++        val app = context.applicationContext
++        scope.launch { synchronized(lock) { remove(app) } }
++    }
++    private fun remove(c: Context) {
++        val path = prefs(c).getString("uri", null) ?: return
++        if (runCatching { c.contentResolver.delete(Uri.parse(path), null, null) }.isSuccess)
++            prefs(c).edit().remove("uri").commit()
++    }
++
++    suspend fun temporary(c: Context, bitmap: Bitmap) = withContext(Dispatchers.IO) {
++        synchronized(lock) {
++            remove(c)
++            check(!prefs(c).contains("uri"))
++            val resolver = c.contentResolver
++            val values = ContentValues().apply {
++                put(MediaStore.Images.Media.DISPLAY_NAME, "Goofish-login-${System.currentTimeMillis()}.png")
++                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
++                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GoofishLite")
++                put(MediaStore.Images.Media.IS_PENDING, 1)
++            }
++            val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
++            try {
++                check(prefs(c).edit().putString("uri", uri.toString()).commit())
++                checkNotNull(resolver.openOutputStream(uri)).use {
++                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
++                }
++                values.clear()
++                values.put(MediaStore.Images.Media.IS_PENDING, 0)
++                check(resolver.update(uri, values, null, null) == 1)
++            } catch (e: Exception) {
++                resolver.delete(uri, null, null)
++                throw e
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
+index 002862e..c8c0e16 100644
+--- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
++++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/ProfileScreen.kt
+@@ -86,6 +86,19 @@ fun ProfileScreen(
+         if (UpdateService.state.value is UpdateUiState.Checking) UpdateService.state.value = UpdateUiState.Idle
+     } }
+     val context = LocalContext.current
++    val verified by repository.verified.collectAsState()
++    val signedIn by repository.signedIn.collectAsState()
++    fun time(ms: Long) = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
++    var phoneHint by remember { mutableStateOf("") }
++    var exporting by remember { mutableStateOf(false) }
++    var finished by remember { mutableStateOf(false) }
++    var exportJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
++    DisposableEffect(qrSession, finished) {
++        onDispose {
++            exportJob?.cancel()
++            PhoneLogin.cleanup(context)
++        }
++    }
+     val updateManager = remember(context) { AppUpdateManager(context) }
+     var updateState by UpdateService.state
+     val notifications = androidx.activity.compose.rememberLauncherForActivityResult(
+@@ -124,6 +137,10 @@ fun ProfileScreen(
+ 
+     fun startQrLogin() {
+         scope.launch {
++            phoneHint = ""
++            finished = false
++            exporting = false
++            qrStatus = "正在准备登录…"
+             repository.beginLogin()
+             generating = true
+             qrError = ""
+@@ -145,8 +162,9 @@ fun ProfileScreen(
+         }
+     }
+ 
+-    LaunchedEffect(qrSession?.timestamp) {
++    LaunchedEffect(qrSession) {
+         val session = qrSession ?: return@LaunchedEffect
++        try {
+         qrStatus = "等待扫码…"
+         var consecutiveErrors = 0
+         repeat(60) {
+@@ -194,6 +212,9 @@ fun ProfileScreen(
+             }
+         }
+         if (qrSession != null && qrError.isBlank()) qrError = "等待超时，请重新获取二维码。"
++            } finally {
++            if (qrSession == session) finished = true
++        }
+     }
+ 
+     Column(
+@@ -212,12 +233,15 @@ fun ProfileScreen(
+                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                 )
+                 Text(sessionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                if (user != null && signedIn > 0) Text("登录时间  " + time(signedIn), style = MaterialTheme.typography.bodySmall)
++                if (verified > 0) Text("最近验证成功  " + time(verified), style = MaterialTheme.typography.bodySmall)
++                if (user != null) Text("有效期由闲鱼决定，回到前台时自动检查。", style = MaterialTheme.typography.bodySmall)
+                 TextButton(onClick = { scope.launch { repository.restoreSession(force = true) } }) { Text("重新验证登录状态") }
+                 Spacer(Modifier.height(4.dp))
+                 if (user == null) {
+                     Button(shape = MaterialTheme.shapes.medium, onClick = { startQrLogin() }, modifier = Modifier.fillMaxWidth(), enabled = !generating) {
+                         if (generating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+-                        else Text("二维码登录闲鱼")
++                        else Text("使用闲鱼登录")
+                     }
+                 } else {
+                     Button(shape = MaterialTheme.shapes.medium, onClick = onPublishClick, modifier = Modifier.fillMaxWidth()) { Text("发布闲置") }
+@@ -319,15 +343,51 @@ fun ProfileScreen(
+                 qrSession = null
+                 repository.cancelLogin()
+             },
+-            title = { Text("闲鱼二维码登录") },
++            title = { Text("使用闲鱼登录") },
+             text = {
+                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                    val session = qrSession
++                    val bitmap = qrBitmap
++                    if (!finished && session != null && bitmap != null) {
++                        Button(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, enabled = !exporting,
++                            onClick = {
++                                phoneHint = if (runCatching {
++                                    context.startActivity(requireNotNull(PhoneLogin.intent(session.codeContent)))
++                                }.isSuccess) "请在闲鱼确认后返回。如只打开首页，请用下方相册方式。"
++                                else "此版本未能打开授权链接，请使用相册方式或另一台设备扫码。"
++                            }) { Text("用闲鱼打开授权链接") }
++                        Text("若未出现确认页，可临时保存二维码，再到闲鱼「扫一扫 → 相册」选最新图片。", style = MaterialTheme.typography.bodySmall)
++                        OutlinedButton(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, enabled = !exporting,
++                            onClick = {
++                                val launch = context.packageManager.getLaunchIntentForPackage(PhoneLogin.PACKAGE)
++                                if (launch == null) phoneHint = "未找到闲鱼 App，请使用另一台设备扫码。"
++                                else {
++                                    exporting = true
++                                    exportJob = scope.launch {
++                                        try {
++                                            PhoneLogin.temporary(context.applicationContext, bitmap)
++                                            context.startActivity(launch)
++                                            phoneHint = "打开闲鱼扫一扫，从相册选择最新二维码。"
++                                        } catch (e: kotlinx.coroutines.CancellationException) {
++                                            PhoneLogin.cleanup(context)
++                                            throw e
++                                        } catch (_: Exception) {
++                                            PhoneLogin.cleanup(context)
++                                            phoneHint = "暂时无法打开相册登录，请使用另一台设备扫码。"
++                                        } finally { exporting = false }
++                                    }
++                                }
++                            }) { Text("临时保存并打开闲鱼") }
++                        Text("临时图片会在登录结束后尝试删除，可能被相册同步。请勿分享。", style = MaterialTheme.typography.bodySmall)
++                    }
++                    if (phoneHint.isNotBlank() && !finished) Text(phoneHint, color = MaterialTheme.colorScheme.primary)
+                     when {
+                         generating -> CircularProgressIndicator()
+-                        qrBitmap != null -> QrBitmap(qrBitmap!!, Modifier.size(220.dp))
++                        finished -> Unit
++                        qrBitmap != null -> QrBitmap(qrBitmap!!, Modifier.size(192.dp))
+                         else -> Text(qrError.ifBlank { "正在准备二维码…" })
+                     }
+-                    Text(qrStatus, style = MaterialTheme.typography.bodyMedium)
++                    if (!finished) Text(qrStatus, style = MaterialTheme.typography.bodyMedium)
+                     if (qrError.isNotBlank()) Text(qrError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                     Text("请仅使用官方闲鱼 App 扫码，并核对登录确认提示。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                 }

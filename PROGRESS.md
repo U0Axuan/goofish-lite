@@ -117,3 +117,6 @@ source/v055/android.patch 接续 v054。共用 TopAppBar，页面边距 16/12 dp
 
 ## v0.6.0
 source/v060/android.patch 接续 v055。versionCode 12。检查 BrowseTest、ProductUiTest、八张模拟器截图、0.5.5 覆盖安装及签名，结果以 Publish Android Release 为准。真实账号待复核。
+
+## 0.6.1
+source/v061/android.patch 接续 v060，新增官方包名与链接限制测试、临时图片删除测试。覆盖安装起点为 0.6.0。

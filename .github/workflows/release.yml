@@ -82,6 +82,8 @@ jobs:
         run: git apply source/v055/android.patch
       - name: Apply v0.6.0
         run: git apply source/v060/android.patch
+      - name: Apply v0.6.1 phone login
+        run: git apply source/v061/android.patch
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -123,7 +125,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash source/v060/verify-upgrade.sh
+          script: bash source/v061/verify-upgrade.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -143,7 +145,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           grep -Fq 'certificate SHA-256 digest: 6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304' "$RUNNER_TEMP/apk-signature.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='12' versionName='0.6.0'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='13' versionName='0.6.1'" "$RUNNER_TEMP/apk-badging.txt"
       - name: Prepare release asset and checksum
         shell: bash
         run: |
