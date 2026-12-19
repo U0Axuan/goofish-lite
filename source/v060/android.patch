@@ -14,7 +14,7 @@ index 32e06f9..813eb12 100644
      }
  
 diff --git a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
-index 6cfcd2b..5e3ff4b 100644
+index 6cfcd2b..71a3e0e 100644
 --- a/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
 +++ b/app/src/androidTest/java/io/github/u0axuan/goofishlite/ProductUiTest.kt
 @@ -36,6 +36,7 @@ class ProductUiTest {
@@ -33,12 +33,14 @@ index 6cfcd2b..5e3ff4b 100644
          rule.onNodeWithText("可能多规格 · 展示价",useUnmergedTree=true).assertExists()
          rule.onNodeWithTag("listing-price",useUnmergedTree=true).performScrollTo().assertIsDisplayed()
          rule.onNodeWithContentDescription("在闲鱼打开原商品").performScrollTo().assertIsDisplayed().assertHasClickAction()
-@@ -111,10 +113,49 @@ class ProductUiTest {
+@@ -111,10 +113,51 @@ class ProductUiTest {
              rule.onNodeWithTag("nav-" + tab).performClick()
              title.assertIsDisplayed().assertTextEquals(context.getString(label))
              assertEquals(tab, origin, title.fetchSemanticsNode().boundsInRoot.topLeft)
 +            capture(tab)
-+            if (tab == "SEARCH") rule.onNodeWithTag("search-input").performTextInput("耳机")
++            if (tab == "SEARCH") {
++                rule.onNodeWithTag("search-input").performTextInput("耳机")
++            }
          }
 +        rule.onNodeWithTag("nav-SEARCH").performClick()
 +        rule.onNodeWithTag("search-input").assertTextContains("耳机")
@@ -453,11 +455,14 @@ index 62efeaf..1e544c6 100644
          }
 diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt
 new file mode 100644
-index 0000000..b8c1130
+index 0000000..55a64b4
 --- /dev/null
 +++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/BrowseState.kt
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,68 @@
 +package io.github.u0axuan.goofishlite.ui.screens
++import coil.imageLoader
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.collectLatest
 +
 +import androidx.compose.runtime.*
 +import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -499,6 +504,27 @@ index 0000000..b8c1130
 +                }
 +            }
 +        }
++    }
++}
++
++@Composable
++internal fun PrefetchListings(items: List<GoofishItem>, grid: LazyStaggeredGridState) {
++    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
++    LaunchedEffect(grid, items) {
++        if (items.isEmpty()) return@LaunchedEffect
++        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
++            .distinctUntilChanged().collectLatest { last ->
++                if (last < 0) return@collectLatest
++                kotlinx.coroutines.delay(180)
++                // The header occupies index zero. Limit speculation to the next row.
++                for (i in last until minOf(last + 2, items.size)) {
++                    val url = items[i].imageUrl
++                    if (url.startsWith("https://")) {
++                        context.imageLoader.execute(coil.request.ImageRequest.Builder(context)
++                            .data(url).size(512).build())
++                    }
++                }
++            }
 +    }
 +}
 diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/Components.kt
@@ -674,7 +700,7 @@ index c0615f4..53fa098 100644
                          onFavoriteClick = {
                              repository.local.toggleFavorite(item)
 diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
-index 966a371..0a86004 100644
+index 966a371..bcf971a 100644
 --- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
 +++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/HomeScreen.kt
 @@ -57,20 +57,22 @@ import kotlinx.coroutines.launch
@@ -706,12 +732,13 @@ index 966a371..0a86004 100644
      var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
      var favoriteVersion by remember { mutableIntStateOf(0) }
      val quality by repository.local.qualityFilter.collectAsState()
-@@ -78,7 +80,15 @@ fun HomeScreen(
+@@ -78,7 +80,16 @@ fun HomeScreen(
      val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
          repository.local.favorites().mapTo(hashSetOf()) { it.id }
      }
 -    val gridState = rememberLazyStaggeredGridState()
 +    val gridState = browse.grid
++    PrefetchListings(visibleItems, gridState)
 +    val topSignal = browse.toTop.value
 +    LaunchedEffect(topSignal) {
 +        if (topSignal > 0) {
@@ -723,7 +750,15 @@ index 966a371..0a86004 100644
      val scope = rememberCoroutineScope()
  
      suspend fun fetchFirstPage() {
-@@ -101,8 +111,7 @@ fun HomeScreen(
+@@ -93,6 +104,7 @@ fun HomeScreen(
+                 hasMore = result.hasMore
+             }
+             .onFailure {
++                if (it is kotlinx.coroutines.CancellationException) throw it
+                 error = it.message ?: "暂时无法获取首页推荐。"
+                 items = emptyList()
+                 hasMore = false
+@@ -101,8 +113,7 @@ fun HomeScreen(
      }
  
      LaunchedEffect(user?.userId) {
@@ -733,7 +768,40 @@ index 966a371..0a86004 100644
      }
  
      fun refreshFeed() {
-@@ -222,7 +231,7 @@ fun HomeScreen(
+@@ -118,7 +129,7 @@ fun HomeScreen(
+                     error = ""
+                     loadMoreError = ""
+                 }
+-                .onFailure { error = it.message ?: "刷新推荐失败，请稍后重试。" }
++                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: "刷新推荐失败，请稍后重试。" }
+             refreshing = false
+         }
+     }
+@@ -141,6 +152,7 @@ fun HomeScreen(
+                 page += 1
+                 hasMore = result.hasMore && result.items.isNotEmpty()
+             }.onFailure {
++                if (it is kotlinx.coroutines.CancellationException) throw it
+                 loadMoreError = it.message ?: "加载更多推荐失败。"
+             }
+             loadingMore = false
+@@ -187,6 +199,7 @@ fun HomeScreen(
+                 modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                 horizontalArrangement = Arrangement.spacedBy(8.dp)
+             ) {
++                QualityFilterBar(repository.local, quality, items.size - visibleItems.size)
+                 listOf(
+                     R.string.category_digital to "数码",
+                     R.string.category_computer to "电脑配件",
+@@ -200,7 +213,6 @@ fun HomeScreen(
+                     )
+                 }
+             }
+-            QualityFilterBar(repository.local, quality, items.size - visibleItems.size)
+                 }
+             }
+             if (user == null) {
+@@ -222,7 +234,7 @@ fun HomeScreen(
                  }
                  if (visibleItems.isEmpty() && error.isBlank()) item(key = "home-empty", span = StaggeredGridItemSpan.FullLine) {
                      Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -742,7 +810,7 @@ index 966a371..0a86004 100644
                          else {
                              Text(if (items.isEmpty()) "暂时没有推荐商品" else "当前商品均被过滤")
                              TextButton(onClick = { refreshFeed() }, enabled = !loadingMore) { Text("刷新") }
-@@ -231,7 +240,7 @@ fun HomeScreen(
+@@ -231,7 +243,7 @@ fun HomeScreen(
                      }
                  }
                  items(visibleItems, key = { it.id }) { item ->
@@ -751,7 +819,7 @@ index 966a371..0a86004 100644
                          onClick = { selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
                  }
                  if (visibleItems.isNotEmpty() && (hasMore || loadingMore || loadMoreError.isNotBlank())) {
-@@ -245,6 +254,7 @@ fun HomeScreen(
+@@ -245,6 +257,7 @@ fun HomeScreen(
          }
      }
  
@@ -1099,7 +1167,7 @@ index 8681367..a5fc7d5 100644
                      FilterToggle("隐藏缺失或无效价格（含零元）", draft.invalidPrice) { draft = draft.copy(invalidPrice = it) }
                      FilterToggle("隐藏有多规格线索的商品", draft.hideMultiSku) { draft = draft.copy(hideMultiSku = it) }
 diff --git a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
-index d89ab2c..ffa956b 100644
+index d89ab2c..d944e20 100644
 --- a/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
 +++ b/app/src/main/java/io/github/u0axuan/goofishlite/ui/screens/SearchScreen.kt
 @@ -1,4 +1,6 @@
@@ -1154,12 +1222,13 @@ index d89ab2c..ffa956b 100644
      var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
      var favoriteVersion by remember { mutableIntStateOf(0) }
      val quality by repository.local.qualityFilter.collectAsState()
-@@ -93,7 +98,15 @@ fun SearchScreen(
+@@ -93,7 +98,16 @@ fun SearchScreen(
      val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
          repository.local.favorites().mapTo(hashSetOf()) { it.id }
      }
 -    val gridState = rememberLazyStaggeredGridState()
 +    val gridState = browse.grid
++    PrefetchListings(visibleItems, gridState)
 +    val topSignal = browse.toTop.value
 +    LaunchedEffect(topSignal) {
 +        if (topSignal > 0) {
@@ -1171,7 +1240,7 @@ index d89ab2c..ffa956b 100644
      val scope = rememberCoroutineScope()
  
      fun runSearch(reset: Boolean = true) {
-@@ -103,6 +116,8 @@ fun SearchScreen(
+@@ -103,6 +117,8 @@ fun SearchScreen(
          if (!reset && (keyword != submitted || !hasMore)) return
          loading = true
          if (reset) {
@@ -1180,14 +1249,6 @@ index d89ab2c..ffa956b 100644
              submitted = keyword
              items = emptyList()
              hasMore = false
-@@ -112,6 +127,7 @@ fun SearchScreen(
-             runCatching {
-                 repository.api.search(
-                     keyword = keyword,
-+                    autoPage = reset || items.count { !quality.hides(it) } > oldCount
-                     page = targetPage,
-                     sortField = sortField,
-                     sortValue = sortValue,
 @@ -122,16 +138,29 @@ fun SearchScreen(
                  )
              }
