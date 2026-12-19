@@ -83,6 +83,8 @@ jobs:
         run: git apply source/v054/android.patch
       - name: Apply v0.5.5 consistent tab layout and controls
         run: git apply source/v055/android.patch
+      - name: Apply v0.6.0
+        run: git apply source/v060/android.patch
       - name: Package editable Android source snapshot
         run: tar -czf "$RUNNER_TEMP/goofish-lite-source-snapshot.tar.gz" --exclude=.git --exclude=.gradle --exclude=app/build --exclude=source .
       - uses: actions/setup-java@v4

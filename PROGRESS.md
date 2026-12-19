@@ -114,3 +114,6 @@ source/v054/android.patch 在 stable053 后应用。参考 android/compose-sampl
 
 ## 0.5.5
 source/v055/android.patch 接续 v054。共用 TopAppBar，页面边距 16/12 dp，控件、卡片、弹层圆角 12/16/24 dp。测试 allTabsShareTitleOrigin 覆盖五个页签与首页滚动。发布验证见 GitHub Actions。
+
+## v0.6.0
+source/v060/android.patch 接续 v055。versionCode 12。检查 BrowseTest、ProductUiTest、八张模拟器截图、0.5.5 覆盖安装及签名，结果以 Publish Android Release 为准。真实账号待复核。
