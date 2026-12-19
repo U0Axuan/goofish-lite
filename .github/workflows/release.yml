@@ -5,7 +5,9 @@ on:
     branches:
       - 'release/**'
     paths:
-      - 'source/**'
+      - 'app/**'
+      - 'scripts/**'
+      - '*.kts'
       - 'docs/releases/**'
       - '.github/workflows/release.yml'
 
@@ -17,80 +19,30 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Restore Android project sources
-        shell: bash
+      - name: Check source and license bundle
         run: |
-          set -euo pipefail
-          cat source/bundle/part* | base64 --decode > "$RUNNER_TEMP/goofish-lite-source.tar.gz"
-          tar -xzf "$RUNNER_TEMP/goofish-lite-source.tar.gz" -C .
-          for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7 source/patch8; do
-            if compgen -G "$patch/part*" > /dev/null; then
-              archive="$RUNNER_TEMP/${patch##*/}.tar.xz"
-              cat "$patch"/part* | base64 --decode > "$archive"
-              xz -t "$archive"
-              tar -xJf "$archive" -C .
-            fi
-          done
-          if compgen -G "source/patch9/part*" > /dev/null; then
-            echo "Validating and applying source/patch9"
-            patch_file="$RUNNER_TEMP/patch9.diff.xz"
-            cat source/patch9/part* | base64 --decode > "$patch_file"
-            xz -t "$patch_file"
-            xz -dc "$patch_file" | patch -p1 --batch --forward
-          fi
-          if compgen -G "source/patch10/part*" > /dev/null; then
-            echo "Validating and applying source/patch10"
-            patch_file="$RUNNER_TEMP/patch10.diff.xz"
-            cat source/patch10/part* | base64 --decode > "$patch_file"
-            xz -t "$patch_file"
-            xz -dc "$patch_file" | patch -p1 --batch --forward
-          fi
-          if compgen -G "source/patch11/part*" > /dev/null; then
-            echo "Validating and applying source/patch11"
-            patch_file="$RUNNER_TEMP/patch11.diff.xz"
-            cat source/patch11/part* | base64 --decode > "$patch_file"
-            xz -t "$patch_file"
-            xz -dc "$patch_file" | patch -p1 --batch --forward
-          fi
-          if compgen -G "source/patch12/part*" > /dev/null; then
-            echo "Validating and applying source/patch12"
-            patch_file="$RUNNER_TEMP/patch12.diff.xz"
-            cat source/patch12/part* | base64 --decode > "$patch_file"
-            xz -t "$patch_file"
-            xz -dc "$patch_file" | patch -p1 --batch --forward
-          fi
-          if compgen -G "source/patch13/part*" > /dev/null; then
-            echo "Validating and applying source/patch13"
-            patch_file="$RUNNER_TEMP/patch13.diff.xz"
-            cat source/patch13/part* | base64 --decode > "$patch_file"
-            xz -t "$patch_file"
-            xz -dc "$patch_file" | patch -p1 --batch --forward
-          fi
-      - name: Apply verified source compatibility fixes
-        run: bash source/fix-material3-imports.sh
-      - name: Apply v0.5.1 session and layout overlay
-        run: python3 source/v051/apply.py
-      - name: Apply v0.5.2 gallery and UI overlay
-        run: python3 source/v052/apply.py
-      - name: Apply v0.5.3 SKU and UI overlay
-        run: python3 source/v053/apply.py
-      - name: Apply v0.5.3 stable release identity
-        run: python3 source/stable053/apply.py
-      - name: Apply v0.5.4 browsing and adaptive icon
-        run: git apply source/v054/android.patch
-      - name: Apply v0.5.5 consistent tab layout and controls
-        run: git apply source/v055/android.patch
-      - name: Apply v0.6.0
-        run: git apply source/v060/android.patch
-      - name: Apply v0.6.1 phone login
-        run: git apply source/v061/android.patch
-      - name: Apply discovery and comparison v0.7.0
-        run: git apply source/v070/android.patch
+          cmp LICENSE app/src/main/assets/LICENSE
+          cmp THIRD_PARTY_NOTICES.md app/src/main/assets/THIRD_PARTY_NOTICES.md
+          test -s app/src/main/assets/Apache-2.0.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/cache@v4
+      - name: Prefer protected signing identity
+        id: identity
+        env:
+          SIGNING_KEY: ${{ secrets.GOOFISH_SIGNING_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$SIGNING_KEY" ]]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$SIGNING_KEY" | base64 --decode > "$HOME/.android/goofish-lite-beta.keystore"
+            echo "protected=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/restore@v4
+        if: steps.identity.outputs.protected != 'true'
         id: beta-signing-key
         with:
           path: ~/.android/goofish-lite-beta.keystore
@@ -114,6 +66,8 @@ jobs:
           gradle-version: '9.5.0'
       - name: Unit tests, lint and signed public-beta APK build
         run: gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease --max-workers=2 --no-parallel --stacktrace
+      - name: Report local filter performance
+        run: grep -h FILTER_MEDIAN_MS app/build/test-results/testDebugUnitTest/*.xml
       - name: Enable KVM for Android UI tests
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -127,7 +81,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash source/v070/verify-upgrade.sh
+          script: bash scripts/verify-upgrade.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -147,7 +101,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           grep -Fq 'certificate SHA-256 digest: 6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304' "$RUNNER_TEMP/apk-signature.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='14' versionName='0.7.0'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^package: name='io.github.u0axuan.goofishlite' versionCode='15' versionName='0.8.0'" "$RUNNER_TEMP/apk-badging.txt"
       - name: Prepare release asset and checksum
         shell: bash
         run: |

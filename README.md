@@ -1,6 +1,6 @@
 # Goofish Lite
 
-独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.7.0**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
+独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.8.0**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
 
 ## 产品边界
 - Kotlin + Jetpack Compose 原生 Android 应用，最低 Android 11（API 30），目标 Android 17（API 37.1）。
@@ -46,35 +46,21 @@
 0.3.0-beta1 是 CI Debug 包，应用 ID 为 `io.github.u0axuan.goofishlite.debug`。0.4.0-beta1 首个公开公测包使用正式应用 ID `io.github.u0axuan.goofishlite`，因此会与旧 Debug 包并存，不需要卸载旧版。两者应用数据相互独立，需要在新公测版中重新扫码登录。确认新版本正常后，再自行卸载旧 Debug 包即可。0.5.0-beta1 沿用 0.4.0-beta1 的正式应用 ID 和公测签名，可直接覆盖升级。
 
 ## 正式发行与已知限制
-v0.5.3 是 GitHub 正式发行目标；正式版默认仅接收正式更新，公测版可覆盖升级。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
+v0.8.0 是 GitHub 正式发行目标；正式版默认仅接收正式更新，公测版可覆盖升级。首页 Feed、商品编辑、远端收藏、消息收发、图片上传、发布和下架等非公开接口仍需在真实账号和设备上验证。非官方接口可能变化、限流或触发安全验证。遇到验证码、设备校验或风控时，请在官方闲鱼 App 中完成，不要连续重试。
 
-## 源码与构建
-源码压缩包以分段 Base64 文件存储，GitHub Actions 会自动恢复源码并执行单元测试、Lint、Debug APK 和签名公测 APK 构建。
+## 许可与构建
 
-本地获取源码：
+[非商业与修改公开许可 1.0](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
+
+仅限非商业使用。修改版须公开完整可构建源码、保留原署名并沿用同一许可。即使只在内部使用也适用。个人正常处理自用闲置物品不受影响。此许可限制商用，不属于 OSI 开源许可。
+
+从 0.8.0 起，直接检出仓库即可编译，app/src 为当前源代码。source 仅保留早期版本的构建档案，不参与编译。请勿把签名密钥或用户数据放入仓库。
+
+使用 JDK 17、Gradle 9.5.0、Android SDK Platform 37.1 和 Build Tools 36.0.0。
 
 ~~~bash
-cat source/bundle/part* | base64 --decode > /tmp/goofish-lite-source.tar.gz
-tar -xzf /tmp/goofish-lite-source.tar.gz -C .
-for patch in source/patch source/patch2 source/patch3 source/patch4 source/patch5 source/patch6 source/patch7 source/patch8; do
-  if compgen -G "$patch/part*" > /dev/null; then
-    cat "$patch"/part* | base64 --decode | xz -dc | tar -xf - -C .
-  fi
-done
-cat source/patch9/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
-cat source/patch10/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
-cat source/patch11/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
-cat source/patch12/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
-cat source/patch13/part* | base64 --decode | xz -dc | patch -p1 --batch --forward
-bash source/fix-material3-imports.sh
-python3 source/v051/apply.py
-python3 source/v052/apply.py
-python3 source/v053/apply.py
-python3 source/stable053/apply.py
-gradle :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease
+gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+gradle :app:connectedDebugAndroidTest
 ~~~
 
-构建环境：JDK 17、Gradle 9.5.0、Android SDK Platform 37.1 / Build Tools 36.0.0。
-
-## 声明
-本项目为非官方第三方项目，与闲鱼及阿里巴巴集团无关联。请遵守闲鱼服务条款和适用法律法规。不要向他人分享账号 Cookie、二维码登录凭证或设备验证信息。
+安装包在 app/build/outputs/apk/debug/。自编译发行版需通过 GOOFISH_BETA_KEYSTORE、GOOFISH_BETA_STORE_PASSWORD、GOOFISH_BETA_KEY_ALIAS、GOOFISH_BETA_KEY_PASSWORD 提供自己的签名，无法直接覆盖原版。原项目发布流程优先读取受保护的 GOOFISH_SIGNING_KEY_BASE64，原证书指纹检查保持启用。

@@ -123,3 +123,6 @@ source/v061/android.patch 接续 v060，新增官方包名与链接限制测试�
 
 ## 0.7.0
 source/v070/android.patch 接续 v061。versionCode 14。新增过滤、订阅、价格、对比测试，发布工作流检查十张截图及 0.6.1 升级。
+
+## 0.8.0
+app/src 为当前源码，旧还原脚本已退出工作流。scripts/verify-upgrade.sh 检查 0.7.0 升级和冷启动。发布结果见 Actions。签名优先读取仓库密钥，缺失时只读原缓存。
