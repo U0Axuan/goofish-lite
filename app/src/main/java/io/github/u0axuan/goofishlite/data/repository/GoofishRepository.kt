@@ -109,6 +109,7 @@ class GoofishRepository(context: Context) {
                     if (epoch != generation || loginInProgress) return@withLock _user.value
                     if (e is GoofishApiException && e.failure == SessionFailure.EXPIRED) {
                         expired = true
+                        io.github.u0axuan.goofishlite.data.WatchWorker.schedule(appContext,"")
                         activeId = ""
                         im.disconnect()
                         _user.value = null
@@ -130,6 +131,7 @@ class GoofishRepository(context: Context) {
     }
 
     fun beginLogin() = synchronized(stateLock) {
+        io.github.u0axuan.goofishlite.data.WatchWorker.schedule(appContext,"")
         expired = false
         if (!loginInProgress) {
             generation++

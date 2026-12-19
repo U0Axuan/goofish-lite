@@ -16,7 +16,7 @@ class WatchWorker(context:Context, params:WorkerParameters):CoroutineWorker(cont
         private fun prefs(c:Context) = c.getSharedPreferences(NAME,0)
         fun enabled(c:Context, account:String) = account.isNotBlank() && prefs(c).getString("account","") == account
         fun schedule(c:Context, account:String) {
-            prefs(c).edit().putString("account",account).apply()
+            prefs(c).edit().clear().putString("account",account).apply()
             val work = WorkManager.getInstance(c)
             if (account.isEmpty()) {
                 work.cancelUniqueWork(NAME)
@@ -49,7 +49,8 @@ class WatchWorker(context:Context, params:WorkerParameters):CoroutineWorker(cont
             val visible = discover(rows,local.qualityFilter.value,w.query,w.lens,local.viewedItems().map { it.id }.toSet())
             val ids = visible.shown.map { it.id }.toSet()
             val key = "background:"+w.encode()
-            val known = prefs(c).getStringSet(key, null) ?: local.seen(w)
+            if (!enabled(c,account)) return Result.success()
+            val known = prefs(c).getStringSet(key, null).orEmpty() + local.seen(w)
             val count = (ids-known).size
             if (count > 0 && enabled(c,account)) {
                 manager.createNotificationChannel(NotificationChannel(NAME,"搜索订阅",NotificationManager.IMPORTANCE_DEFAULT))

@@ -361,7 +361,7 @@ class GoofishImService(private val api: GoofishApi) {
             val payloadText = custom?.get(5L)?.toString().orEmpty()
             val payload = decodeCustomPayload(payloadText)
             val pictures = ChatImages.read(payload)
-        val text = if (pictures.isNotEmpty()) "[图片]" else payload?.optJSONObject("text")?.optString("text")
+            val text = if (pictures.isNotEmpty()) "[图片]" else payload?.optJSONObject("text")?.optString("text")
                 ?: extension["reminderContent"]?.toString().orEmpty()
             if (text.isBlank()) continue
             result += ChatMessage(

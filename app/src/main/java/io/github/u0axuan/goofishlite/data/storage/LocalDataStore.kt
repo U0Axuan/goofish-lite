@@ -11,6 +11,7 @@ import org.json.JSONObject
 
 /** Lightweight local-only storage for saved items and recent searches. */
 class LocalDataStore(context: Context) {
+    private val backgrounds = context.getSharedPreferences("watch-refresh",0)
     private val preferences = context.getSharedPreferences("local_data", Context.MODE_PRIVATE)
     private val lock = Any()
     private val _qualityFilter = MutableStateFlow(QualityFilter(
@@ -48,6 +49,7 @@ class LocalDataStore(context: Context) {
         preferences.edit().putStringSet("watches",keys).putStringSet("seen:"+key, ids.take(500).toSet()).apply()
     }
     fun removePlan(plan:Watch) {
+        backgrounds.edit().remove("background:"+plan.encode()).apply()
         val key = plan.encode()
         preferences.edit().putStringSet("watches",preferences.getStringSet("watches",emptySet()).orEmpty()-key)
             .remove("seen:"+key).apply()
