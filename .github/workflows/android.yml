@@ -86,12 +86,15 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
+          script: |
+            gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
+            adb pull /sdcard/Pictures/GoofishTests ui-captures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: compose-ui-regression
           path: |
+            ui-captures/**
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
           if-no-files-found: ignore

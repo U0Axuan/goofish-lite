@@ -52,6 +52,9 @@ class ProductUiTest {
             rule.setContent { GoofishLiteTheme { AlertCenter(repo, "test", "all", {}, {}) } }
             rule.onNodeWithText("提醒中心").assertIsDisplayed()
             rule.onNodeWithText("挂牌价降 ¥5", substring = true).assertExists()
+            rule.onNodeWithText("确认清空", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("蓝牙耳机", substring = true).assertIsDisplayed()
+            InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(650, 6000)
             capture("ALERTS")
             rule.onNodeWithText("清空").performClick()
             rule.onNodeWithText("确认清空").performClick()
