@@ -72,7 +72,7 @@ private enum class AppTab(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GoofishLiteApp(repository: GoofishRepository) {
+fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consume: () -> Unit = {}) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     val user by repository.user.collectAsState()
     val home = remember(user?.userId) { BrowseState() }
@@ -87,6 +87,17 @@ fun GoofishLiteApp(repository: GoofishRepository) {
         selectedTab = tab
     }
     var pendingChatItem by remember { mutableStateOf<GoofishItem?>(null) }
+    var inbox by rememberSaveable(user?.userId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(target, user?.userId) {
+        if (target != null && user != null) {
+            inbox = target
+            consume()
+        }
+    }
+    if (inbox != null && user != null) {
+        io.github.u0axuan.goofishlite.ui.screens.AlertCenter(repository, user?.userId.orEmpty(), inbox.orEmpty(),
+            close = { inbox = null }, contact = { pendingChatItem = it; navigate(AppTab.MESSAGES) })
+    }
     var pendingSearchQuery by rememberSaveable { mutableStateOf("") }
     var unreadCount by remember { mutableIntStateOf(0) }
     var showPublish by remember { mutableStateOf(false) }
@@ -118,6 +129,9 @@ fun GoofishLiteApp(repository: GoofishRepository) {
                             overflow = TextOverflow.Ellipsis)
                     },
                     actions = {
+                        if (user != null && selectedTab in listOf(AppTab.SEARCH, AppTab.FAVORITES, AppTab.PROFILE)) {
+                            TextButton(onClick = { inbox = "all" }) { Text(localized("提醒中心","Alerts")) }
+                        }
                         if (selectedTab == AppTab.HOME) {
                             TextButton(onClick = {
                                 if (user != null) showPublish = true else selectedTab = AppTab.PROFILE

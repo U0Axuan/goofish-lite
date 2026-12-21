@@ -1,5 +1,7 @@
 package io.github.u0axuan.goofishlite
 import io.github.u0axuan.goofishlite.ui.GoofishLiteApp
+import io.github.u0axuan.goofishlite.data.AlertStore
+import io.github.u0axuan.goofishlite.data.ListingAlert
 import io.github.u0axuan.goofishlite.ui.theme.GoofishLiteTheme
 
 import androidx.compose.foundation.layout.*
@@ -32,6 +34,34 @@ class ProductUiTest {
         ItemSku("2","型号：手机整机",239900,2),
         ItemSku("3","型号：无库存配件",1,0)
     ),true)
+    @Test fun alertHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repo = GoofishRepository(context)
+        val prefs = context.getSharedPreferences("watch-refresh", 0)
+        prefs.edit().clear().putString("account", "test").apply()
+        try {
+            val store = AlertStore(context, "test")
+            store.add((1..105).map { ListingAlert(item.copy(id = it.toString()), "手机", 0L) })
+            assertEquals(100, store.entries().size)
+            assertTrue(AlertStore(context, "other").entries().isEmpty())
+            store.clear()
+            val alert = ListingAlert(item.copy(title = "二手手机"), "手机", 0L)
+            store.add(listOf(alert, alert, ListingAlert(item.copy(id = "456", title = "蓝牙耳机"), "", 500L)))
+            assertEquals(2, store.entries().size)
+            assertEquals(alert.token, store.entries().first().token)
+            rule.setContent { GoofishLiteTheme { AlertCenter(repo, "test", "all", {}, {}) } }
+            rule.onNodeWithText("提醒中心").assertIsDisplayed()
+            rule.onNodeWithText("挂牌价降 ¥5", substring = true).assertExists()
+            capture("ALERTS")
+            rule.onNodeWithText("清空").performClick()
+            rule.onNodeWithText("确认清空").performClick()
+            rule.waitForIdle()
+            assertTrue(store.entries().isEmpty())
+        } finally {
+            prefs.edit().clear().apply()
+        }
+    }
+
     @Test fun localPriceFilters() {
         val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         val sample = GoofishItem("drop-test", "便携显示器", "¥399", location = "上海")

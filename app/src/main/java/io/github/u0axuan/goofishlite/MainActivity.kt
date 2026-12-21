@@ -13,6 +13,14 @@ import io.github.u0axuan.goofishlite.ui.theme.GoofishLiteTheme
 class MainActivity : ComponentActivity() {
     private lateinit var repository: GoofishRepository
 
+    private val alert = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        alert.value = intent.getStringExtra(io.github.u0axuan.goofishlite.data.WatchWorker.TARGET)
+    }
+
     override fun onDestroy() {
         if (::repository.isInitialized) repository.im.disconnect()
         super.onDestroy()
@@ -27,11 +35,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         io.github.u0axuan.goofishlite.ui.screens.PhoneLogin.cleanup(applicationContext)
         io.github.u0axuan.goofishlite.ui.Language.english = getSharedPreferences("settings",0).getBoolean("english",false)
+        alert.value = intent.getStringExtra(io.github.u0axuan.goofishlite.data.WatchWorker.TARGET)
         enableEdgeToEdge()
         repository = GoofishRepository(applicationContext)
         setContent {
             GoofishLiteTheme {
-                GoofishLiteApp(repository)
+                GoofishLiteApp(repository, alert.value) {
+                    alert.value = null
+                    intent.removeExtra(io.github.u0axuan.goofishlite.data.WatchWorker.TARGET)
+                }
             }
         }
     }

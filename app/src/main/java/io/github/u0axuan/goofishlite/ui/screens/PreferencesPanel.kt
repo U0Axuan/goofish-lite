@@ -19,6 +19,7 @@ fun PreferencesPanel(account:String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var enabled by remember(account) { mutableStateOf(WatchWorker.enabled(context,account)) }
+    var monitor by remember(account, enabled) { mutableStateOf(WatchWorker.monitoring(context, account)) }
     var denied by remember { mutableStateOf(false) }
     fun enable() {
         if (!context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
@@ -44,6 +45,16 @@ fun PreferencesPanel(account:String) {
                 else if(android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 else enable()
             }) { Text(if(enabled) localized("关闭订阅提醒","Disable alerts") else localized("开启订阅提醒","Enable alerts")) }
+            if (enabled) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(localized("监测本机收藏降价","Watch local price drops"), Modifier.weight(1f))
+                    Switch(checked = monitor, onCheckedChange = {
+                        WatchWorker.monitor(context, account, it)
+                        monitor = it
+                    })
+                }
+                Text(localized("每轮额外查询一件本机收藏的挂牌价。关闭订阅提醒或退出账号会清空提醒中心。","Checks one saved listing per cycle. Disabling alerts or signing out clears the inbox."), style = MaterialTheme.typography.bodySmall)
+            }
             if(denied) Text(localized("请在系统设置中允许通知。","Allow notifications in system settings."))
             TextButton(onClick={sale=true}) { Text(localized("我的成交价统计","My sale prices")) }
             Text(localized("CC BY-NC-SA 4.0 · 署名、非商业性使用、相同方式共享。分享时请注明修改。协议不强制提供源码。","CC BY-NC-SA 4.0 · Credit the authors, use noncommercially, indicate changes and share alike. Source disclosure is not required."),style=MaterialTheme.typography.bodySmall)
@@ -55,7 +66,7 @@ fun PreferencesPanel(account:String) {
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         AlertDialog(onDismissRequest={license=""},title={Text(localized("许可与源码","License & source"))},text={
             key(license) { Column(Modifier.verticalScroll(rememberScrollState())) {
-                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.9.0")}) { Text(localized("查看对应源码","View source")) }
+                TextButton(onClick={uri.openUri("https://github.com/U0Axuan/goofish-lite/tree/v0.10.0")}) { Text(localized("查看对应源码","View source")) }
                 TextButton(onClick={license="THIRD_PARTY_NOTICES.md"}) { Text(localized("第三方声明","Third-party notices")) }
                 TextButton(onClick={license="Apache-2.0.txt"}) { Text("Apache 2.0") }
                 Text("© 2026 U0Axuan & contributors")

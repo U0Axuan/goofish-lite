@@ -13,7 +13,7 @@ import org.json.JSONObject
 class LocalDataStore(context: Context) {
     private val backgrounds = context.getSharedPreferences("watch-refresh",0)
     private val preferences = context.getSharedPreferences("local_data", Context.MODE_PRIVATE)
-    private val lock = Any()
+    private val lock get() = Companion
     private val _qualityFilter = MutableStateFlow(QualityFilter(
         clean = preferences.getBoolean("clean",false),
         hideOffers = preferences.getBoolean("offers", false),
