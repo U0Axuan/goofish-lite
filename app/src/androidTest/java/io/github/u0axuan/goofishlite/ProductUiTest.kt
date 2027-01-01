@@ -34,6 +34,36 @@ class ProductUiTest {
         ItemSku("2","型号：手机整机",239900,2),
         ItemSku("3","型号：无库存配件",1,0)
     ),true)
+    @Test fun previewAndHomeSearch() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val sample = GoofishItem("876543", "便携投影仪", "¥299")
+        repo.local.addViewedItem(sample)
+        try {
+            rule.setContent { GoofishLiteTheme { GoofishLiteApp(repo) } }
+            rule.onNodeWithText(sample.title).assertDoesNotExist()
+            rule.onNodeWithText("继续浏览", substring = true).performClick()
+            rule.onNodeWithText(sample.title).assertIsDisplayed()
+            capture("PREVIEW")
+            rule.onNodeWithTag("home-search").performClick()
+            rule.onNodeWithTag("search-input").assertIsFocused()
+        } finally {
+            repo.local.removeLocal(setOf(sample.id), true)
+        }
+    }
+
+    @Test fun detailActions() {
+        rule.setContent { GoofishLiteTheme {
+            Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Text(item.title)
+                ListingActions(item)
+            }
+        } }
+        rule.onNodeWithText("分享商品").assertHasClickAction()
+        capture("ACTIONS")
+        rule.onNodeWithText("复制链接").performClick()
+        rule.onNodeWithText("已复制").assertExists()
+    }
+
     @Test fun alertHistory() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repo = GoofishRepository(context)

@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.u0axuan.goofishlite.data.model.GoofishItem
@@ -72,8 +73,11 @@ fun SearchScreen(
     initialQuery: String = "",
     onInitialQueryConsumed: () -> Unit = {},
     onContactSeller: (GoofishItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    requestInput: Boolean = false,
+    onInputReady: () -> Unit = {}
 ) {
+    val input = remember { androidx.compose.ui.focus.FocusRequester() }
     var autoPage by browse.autoPage
     var submitted by browse.submitted
     var query by browse.query
@@ -213,6 +217,12 @@ fun SearchScreen(
     ) {
         item(key = "search-header", span = StaggeredGridItemSpan.FullLine) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LaunchedEffect(requestInput) {
+            if (requestInput) {
+                input.requestFocus()
+                onInputReady()
+            }
+        }
         OutlinedTextField(shape = MaterialTheme.shapes.medium,
             value = query, onValueChange = {
                 if (loading) cancelSearch()
@@ -224,7 +234,7 @@ fun SearchScreen(
                     hasMore = false
                 }
             },
-            modifier = Modifier.fillMaxWidth().testTag("search-input"), singleLine = true,
+            modifier = Modifier.fillMaxWidth().focusRequester(input).testTag("search-input"), singleLine = true,
             placeholder = { Text(uiString(io.github.u0axuan.goofishlite.R.string.search_hint)) },
             leadingIcon = {
                 if (query.isEmpty()) Icon(Icons.Outlined.Search, contentDescription = null)

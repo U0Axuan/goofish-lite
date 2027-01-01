@@ -21,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,7 +114,7 @@ private fun FullItemGallery(urls: List<String>, initialPage: Int, title: String,
                 bottomBar = {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(localized("双指缩放 · 拖动查看细节","Pinch to zoom and drag to pan"), style = MaterialTheme.typography.bodySmall)
+                        Text(localized("双击或双指缩放 · 拖动查看细节","Double-tap or pinch to zoom · Drag to pan"), style = MaterialTheme.typography.bodySmall)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             TextButton(onClick = { reset(); scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } },
                                 enabled = pager.currentPage > 0) { Text(localized("上一张","Previous")) }
@@ -127,6 +129,14 @@ private fun FullItemGallery(urls: List<String>, initialPage: Int, title: String,
                 HorizontalPager(state = pager, userScrollEnabled = scale <= 1f,
                     modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) { index ->
                     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { viewport = it }
+                        .pointerInput(index) {
+                            detectTapGestures(onDoubleTap = { tap ->
+                                if (scale > 1f) reset() else {
+                                    scale = 2f
+                                    offset = Offset(size.width / 2f - tap.x, size.height / 2f - tap.y)
+                                }
+                            })
+                        }
                         .transformable(state = transform, canPan = { scale > 1f }), contentAlignment = Alignment.Center) {
                         GalleryPhoto(urls[index], localized("商品图片 ","Image ") + (index + 1) + "：" + title,
                             Modifier.fillMaxSize().graphicsLayer {

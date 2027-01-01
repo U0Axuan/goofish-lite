@@ -142,3 +142,6 @@ SPDX CC-BY-NC-SA-4.0 标准许可正文，未增加附加条款。根目录与�
 SearchScreen 取消旧请求，FavoritesScreen 恢复误删，AlertCenter 持久化已读和筛选。ProductUiTest 覆盖撤销、分类、已读与新事件。升级基线 0.10.0，执行结果见发布流水线。
 
 发布运行 53170412757 通过 14 项模拟器测试与签名覆盖升级，线上 APK 回下载比对一致。主线补充截图等待，避免合成器保留上一帧。
+
+## 0.12.0 · 2027-01-02
+HomeScreen 默认折叠历史和收藏，SearchScreen 支持首页聚焦，Components 优化详情，ItemGallery 双击缩放。ProductUiTest 增加首页预览、输入焦点与复制反馈验证。覆盖安装基线 v0.11.0。

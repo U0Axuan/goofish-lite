@@ -79,7 +79,9 @@ fun HomeScreen(
     var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
     var favoriteVersion by remember { mutableIntStateOf(0) }
     val quality by repository.local.qualityFilter.collectAsState()
-    val viewed = remember(selectedItem, items) { repository.local.viewedItems().map { it.id }.toSet() }
+    val recent = remember(selectedItem, items) { repository.local.viewedItems() }
+    val viewed = remember(recent) { recent.map { it.id }.toSet() }
+    var shelf by remember { mutableStateOf("") }
     var lens by browse.lens
     var showAll by remember(items, quality, lens) { mutableStateOf(false) }
     val prices = remember(selectedItem) { repository.local.verified() }
@@ -87,9 +89,9 @@ fun HomeScreen(
         discover(items, quality, browse.submitted.value, lens, viewed, prices)
     }
     val visibleItems = if (showAll) items else resultSet.shown
-    val favoriteIds = remember(repository, favoriteVersion, user?.userId) {
-        repository.local.favorites().mapTo(hashSetOf()) { it.id }
-    }
+    val saved = remember(repository, favoriteVersion, user?.userId) { repository.local.favorites() }
+    val favoriteIds = remember(saved) { saved.mapTo(hashSetOf()) { it.id } }
+    androidx.activity.compose.BackHandler(enabled = shelf.isNotEmpty()) { shelf = "" }
     val gridState = browse.grid
     PrefetchListings(visibleItems, gridState)
     val topSignal = browse.toTop.value
@@ -187,7 +189,7 @@ fun HomeScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedCard(
                 onClick = { onSearchClick("") },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("home-search"),
                 shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
@@ -226,12 +228,35 @@ fun HomeScreen(
             }
                 }
             }
+            if (recent.isNotEmpty() || saved.isNotEmpty()) {
+                item(key = "home-local", span = StaggeredGridItemSpan.FullLine) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (recent.isNotEmpty()) androidx.compose.material3.FilterChip(
+                            selected = shelf == "recent", shape = MaterialTheme.shapes.medium,
+                            onClick = { shelf = if (shelf == "recent") "" else "recent" },
+                            label = { Text(localized("继续浏览","Recently viewed") + " · " + recent.size) })
+                        if (saved.isNotEmpty()) androidx.compose.material3.FilterChip(
+                            selected = shelf == "saved", shape = MaterialTheme.shapes.medium,
+                            onClick = { shelf = if (shelf == "saved") "" else "saved" },
+                            label = { Text(localized("本机收藏","Saved") + " · " + saved.size) })
+                    }
+                }
+                val preview = when (shelf) {
+                    "recent" -> recent
+                    "saved" -> saved
+                    else -> emptyList()
+                }
+                items(preview.take(4), key = { "preview-" + it.id }, span = { StaggeredGridItemSpan.FullLine }) { entry ->
+                    ProductCard(entry, entry.id in favoriteIds, { selectedItem = entry },
+                        { repository.local.toggleFavorite(entry); favoriteVersion++ }, showFavorite = false)
+                }
+            }
             if (user == null) {
                 item(key = "home-login", span = StaggeredGridItemSpan.FullLine) {
-                    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(uiString(R.string.home_feed_login_title), style = MaterialTheme.typography.titleLarge)
-                            Text(uiString(R.string.home_feed_login_desc), style = MaterialTheme.typography.bodyMedium)
+                            Text(uiString(R.string.home_feed_login_title), style = MaterialTheme.typography.titleMedium)
                             Button(shape = MaterialTheme.shapes.medium, onClick = onLoginClick, modifier = Modifier.fillMaxWidth()) { Text(localized("登录闲鱼","Sign in")) }
                         }
                     }
@@ -259,7 +284,8 @@ fun HomeScreen(
                 }
                 if (visibleItems.isNotEmpty() && (hasMore || loadingMore || loadMoreError.isNotBlank())) {
                     item(key = "home-more", span = StaggeredGridItemSpan.FullLine) {
-                        TextButton(onClick = { loadMoreError = ""; loadMore() }, modifier = Modifier.fillMaxWidth(), enabled = !loadingMore) {
+                        if (loadingMore) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else TextButton(onClick = { loadMoreError = ""; loadMore() }, modifier = Modifier.fillMaxWidth(), enabled = !loadingMore) {
                             Text(if (loadingMore) localized("正在加载…","Loading…") else if (loadMoreError.isNotBlank()) localized("加载失败，点击重试","Failed. Tap to retry") else localized("加载更多商品","Load more"))
                         }
                     }

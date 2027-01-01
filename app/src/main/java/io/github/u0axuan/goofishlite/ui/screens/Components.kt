@@ -196,7 +196,7 @@ fun ItemDetailSheet(
                 Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     IconButton(onClick = {
-                        isFavorite = repository.local.toggleFavorite(item)
+                        isFavorite = repository.local.toggleFavorite(resolved)
                         onFavoriteChanged()
                     }) {
                         Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -215,17 +215,21 @@ fun ItemDetailSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
+            if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!loading && error.isNotBlank()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(localized("详情加载失败，当前显示列表信息","Details unavailable. Showing listing preview."),
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.TextButton(onClick = { attempt++ }) { Text(localized("重新加载详情","Retry")) }
+                }
+            }
+            Text(detail?.item?.title ?: item.title, style = MaterialTheme.typography.titleMedium)
+            SkuPricePanel(detail?.item ?: item, detail?.sku)
             val images = detail?.images.orEmpty().ifEmpty { listOf(item.imageUrl) }
             ItemGallery(images, detail?.item?.title ?: item.title)
-            Text(detail?.item?.title ?: item.title, style = MaterialTheme.typography.titleLarge)
-            SkuPricePanel(detail?.item ?: item, detail?.sku)
             val record = remember(detail) { repository.local.quote(item.id) }
             if (record.isNotEmpty()) Text(record, style = MaterialTheme.typography.bodySmall)
-            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-            androidx.compose.material3.TextButton(onClick = {
-                val address = io.github.u0axuan.goofishlite.data.protocol.OriginalItemLinks.web(item.id)
-                clip.setText(androidx.compose.ui.text.AnnotatedString(address ?: item.id))
-            }) { Text(localized("复制商品链接或编号","Copy link or ID")) }
+            ListingActions(detail?.item ?: item)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = listOf(detail?.sellerCity ?: item.location, detail?.item?.sellerName ?: item.sellerName).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { localized("卖家信息暂不可用","Seller unavailable") },
@@ -234,22 +238,14 @@ fun ItemDetailSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (loading) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(localized("正在加载商品详情…","Loading details…"), style = MaterialTheme.typography.bodySmall)
-                }
-            } else if (detail != null) {
+            if (detail != null) {
                 if (detail?.description?.isNotBlank() == true) {
                     Text(localized("商品描述","Description"), style = MaterialTheme.typography.titleMedium)
                     Text(detail!!.description, style = MaterialTheme.typography.bodyMedium)
                 }
                 val sold = detail?.sellerSoldCount.orEmpty()
                 if (sold.isNotBlank()) Text(localized("卖家已售：$sold","Seller sales: $sold"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else if (error.isNotBlank()) {
-                Text(localized("详情暂时无法加载：$error","Details unavailable: $error"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!loading && error.isNotBlank()) androidx.compose.material3.TextButton(onClick = { attempt++ }) { Text(localized("重新加载详情","Retry")) }
             Text(localized("商品 ID：${item.id}","Item ID: ${item.id}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             }
@@ -339,5 +335,39 @@ fun ProductGridCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun ListingActions(item: GoofishItem) {
+    val context = LocalContext.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val address = io.github.u0axuan.goofishlite.data.protocol.OriginalItemLinks.web(item.id)
+    var copied by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            kotlinx.coroutines.delay(2000)
+            copied = false
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.OutlinedButton(modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+            onClick = {
+                clip.setText(androidx.compose.ui.text.AnnotatedString(address ?: item.id))
+                copied = true
+            }) {
+            Text(when {
+                copied -> localized("已复制","Copied")
+                address == null -> localized("复制编号","Copy ID")
+                else -> localized("复制链接","Copy link")
+            })
+        }
+        if (address != null) androidx.compose.material3.OutlinedButton(
+            modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+            onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, item.title + "\n" + address)
+                context.startActivity(android.content.Intent.createChooser(send, null))
+            }) { Text(localized("分享商品","Share")) }
     }
 }

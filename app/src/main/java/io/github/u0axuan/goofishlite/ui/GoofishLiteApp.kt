@@ -75,6 +75,16 @@ private enum class AppTab(
 fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consume: () -> Unit = {}) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     val user by repository.user.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var alertCount by remember(user?.userId) { mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(user?.userId) {
+        val store = io.github.u0axuan.goofishlite.data.AlertStore(context, user?.userId.orEmpty())
+        fun update() { alertCount = store.entries().count { !it.read } }
+        val stop = store.observe { update() }
+        update()
+        onDispose { stop() }
+    }
+    var focusSearch by remember { mutableStateOf(false) }
     val home = remember(user?.userId) { BrowseState() }
     val search = remember(user?.userId) { BrowseState() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -84,6 +94,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
         keyboard?.hide()
         if (tab == selectedTab && tab == AppTab.HOME) home.toTop.value++
         if (tab == selectedTab && tab == AppTab.SEARCH) search.toTop.value++
+        focusSearch = false
         selectedTab = tab
     }
     androidx.activity.compose.BackHandler(enabled = selectedTab != AppTab.HOME) { navigate(AppTab.HOME) }
@@ -131,7 +142,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                     },
                     actions = {
                         if (user != null && selectedTab in listOf(AppTab.SEARCH, AppTab.FAVORITES, AppTab.PROFILE)) {
-                            TextButton(onClick = { inbox = "all" }) { Text(localized("提醒中心","Alerts")) }
+                            TextButton(onClick = { inbox = "all" }) { Text(localized("提醒中心","Alerts") + if (alertCount > 0) " ($alertCount)" else "") }
                         }
                         if (selectedTab == AppTab.HOME) {
                             TextButton(onClick = {
@@ -152,7 +163,9 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            if (tab == AppTab.MESSAGES && unreadCount > 0) {
+                                            if (tab == AppTab.FAVORITES && alertCount > 0) {
+                                                Badge { Text(if (alertCount > 99) "99+" else alertCount.toString()) }
+                                            } else if (tab == AppTab.MESSAGES && unreadCount > 0) {
                                                 Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                                             }
                                         }
@@ -181,7 +194,9 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                                 icon = {
                                     BadgedBox(
                                         badge = {
-                                            if (tab == AppTab.MESSAGES && unreadCount > 0) {
+                                            if (tab == AppTab.FAVORITES && alertCount > 0) {
+                                                Badge { Text(if (alertCount > 99) "99+" else alertCount.toString()) }
+                                            } else if (tab == AppTab.MESSAGES && unreadCount > 0) {
                                                 Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                                             }
                                         }
@@ -202,6 +217,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                             repository = repository,
                             user = user,
                             onSearchClick = { keyword ->
+                                focusSearch = keyword.isBlank()
                                 pendingSearchQuery = keyword
                                 search.toTop.value++
                                 selectedTab = AppTab.SEARCH
@@ -217,6 +233,8 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                             repository = repository,
                             user = user,
                             initialQuery = pendingSearchQuery,
+                            requestInput = focusSearch,
+                            onInputReady = { focusSearch = false },
                             onInitialQueryConsumed = { pendingSearchQuery = "" },
                             onContactSeller = { item ->
                                 pendingChatItem = item
