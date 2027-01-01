@@ -206,6 +206,8 @@ class ProductUiTest {
             put("relative_path", "Pictures/GoofishTests/")
         }
         val out = requireNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        // The system compositor may still display the previous frame after Compose goes idle.
+        android.os.SystemClock.sleep(380)
         val bitmap = requireNotNull(inst.uiAutomation.takeScreenshot())
         requireNotNull(resolver.openOutputStream(out)).use {
             assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
