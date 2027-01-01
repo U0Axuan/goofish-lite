@@ -86,6 +86,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
         if (tab == selectedTab && tab == AppTab.SEARCH) search.toTop.value++
         selectedTab = tab
     }
+    androidx.activity.compose.BackHandler(enabled = selectedTab != AppTab.HOME) { navigate(AppTab.HOME) }
     var pendingChatItem by remember { mutableStateOf<GoofishItem?>(null) }
     var inbox by rememberSaveable(user?.userId) { mutableStateOf<String?>(null) }
     LaunchedEffect(target, user?.userId) {

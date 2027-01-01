@@ -42,12 +42,6 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier
 ) {
     var library by remember { mutableStateOf<Boolean?>(null) }
-    library?.let { history ->
-        LocalLibrary(repository, history, user != null, onContactSeller) {
-            library = null
-        }
-        return
-    }
     var remoteMode by remember { mutableStateOf(user != null) }
     var localItems by remember { mutableStateOf(emptyList<GoofishItem>()) }
     var remoteItems by remember { mutableStateOf(emptyList<GoofishItem>()) }
@@ -88,7 +82,25 @@ fun FavoritesScreen(
         filterSaved(localItems, prices, query, dropsOnly, order)
     }
     val dateFormat = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()) }
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    library?.let { history ->
+        LocalLibrary(repository, history, user != null, onContactSeller) {
+            favoriteVersion++
+            library = null
+        }
+        return
+    }
+    val feedback = remember { androidx.compose.material3.SnackbarHostState() }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(query, dropsOnly, order, remote) { list.scrollToItem(0) }
+    androidx.activity.compose.BackHandler(enabled = !remote && (query.isNotEmpty() || dropsOnly || order != SavedOrder.RECENT)) {
+        query = ""
+        dropsOnly = false
+        order = SavedOrder.RECENT
+        focus.clearFocus()
+    }
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(shape = MaterialTheme.shapes.medium, selected = remoteMode && user != null, onClick = { if (user != null) remoteMode = true }, label = { Text(localized("闲鱼收藏","Account")) }, enabled = user != null)
             FilterChip(shape = MaterialTheme.shapes.medium, selected = !remoteMode || user == null, onClick = { remoteMode = false }, label = { Text(localized("本机收藏","Local")) })
@@ -101,6 +113,8 @@ fun FavoritesScreen(
         if (!remote && localItems.isNotEmpty()) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
                 modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                 label = { Text(localized("搜商品、卖家或地区","Title, seller or location")) },
                 trailingIcon = if (query.isEmpty()) null else {
@@ -145,7 +159,7 @@ fun FavoritesScreen(
                 message = if (remoteMode && user != null) localized("闲鱼账号当前没有返回收藏商品，或收藏接口暂不可用。","No saved items returned. The service may be unavailable.") else localized("在搜索结果或商品详情中点击心形图标，即可保存到本机。","Tap the heart on a listing to save it here.")
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!remote) item {
                     Text(localized("按最近两次不同挂牌价比较，打开详情更新。多规格展示价仅供参考。","Compares distinct asking prices recorded on detail visits. Variant prices may differ."),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,7 +176,20 @@ fun FavoritesScreen(
                         isFavorite = item.id in favoriteIds,
                         onClick = { selectedItem = item },
                         onFavoriteClick = {
-                            repository.local.toggleFavorite(item)
+                            val position = localItems.indexOfFirst { it.id == item.id }
+                            val added = repository.local.toggleFavorite(item)
+                            feedback.currentSnackbarData?.dismiss()
+                            if (!added && position >= 0) {
+                                val original = localItems[position]
+                                scope.launch {
+                                    val result = feedback.showSnackbar(localized("已取消本机收藏","Removed from local saves"),
+                                        actionLabel = localized("撤销","Undo"), duration = androidx.compose.material3.SnackbarDuration.Short)
+                                    if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                        repository.local.restoreFavorite(original, position)
+                                        favoriteVersion++
+                                    }
+                                }
+                            }
                             favoriteVersion++
                         }
                     )
@@ -194,6 +221,8 @@ fun FavoritesScreen(
         }
     }
 
+        androidx.compose.material3.SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter))
+    }
     selectedItem?.let { item ->
         ItemDetailSheet(
             item = item,

@@ -125,6 +125,14 @@ class LocalDataStore(context: Context) {
         !exists
     }
 
+    fun restoreFavorite(item: GoofishItem, position: Int) = synchronized(lock) {
+        val items = readItems(KEY_FAVORITES).toMutableList()
+        if (items.none { it.id == item.id } && items.size < MAX_FAVORITES) {
+            items.add(position.coerceIn(0, items.size), item)
+            writeItems(KEY_FAVORITES, items)
+        }
+    }
+
     fun addViewedItem(item: GoofishItem) = synchronized(lock) {
         val current = readItems(KEY_VIEWED).filterNot { it.id == item.id }.toMutableList()
         current.add(0, item.copy(viewedAt = System.currentTimeMillis()))

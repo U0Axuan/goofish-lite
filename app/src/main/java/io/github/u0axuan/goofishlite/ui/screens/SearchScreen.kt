@@ -120,11 +120,24 @@ fun SearchScreen(
 
     val scope = rememberCoroutineScope()
 
+    var request by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val focusManager = LocalFocusManager.current
+    fun cancelSearch() {
+        request?.cancel()
+        loading = false
+        autoPage = false
+        if (page == 0) submitted = ""
+    }
+    androidx.activity.compose.BackHandler(enabled = loading || expanded) {
+        if (loading) cancelSearch() else expanded = false
+    }
+
     fun runSearch(reset: Boolean = true) {
         val keyword = query.trim()
         if (keyword.isBlank() || loading) return
         val targetPage = if (reset) 1 else page + 1
         if (!reset && (keyword != submitted || !hasMore)) return
+        focusManager.clearFocus()
         loading = true
         if (reset) {
             autoPage = true
@@ -134,7 +147,7 @@ fun SearchScreen(
             items = emptyList()
             hasMore = false
         }
-        scope.launch {
+        request = scope.launch {
             error = ""
             runCatching {
                 repository.api.search(
@@ -149,6 +162,7 @@ fun SearchScreen(
                 )
             }
                 .onSuccess { result ->
+                    if (!coroutineContext[kotlinx.coroutines.Job]!!.isActive) return@launch
                     val oldCount = visibleItems.size
                     items = if (reset) result.items.distinctBy { it.id } else (items + result.items).distinctBy { it.id }
                     val next = discover(items, quality, keyword, lens, viewed, prices)
@@ -159,6 +173,7 @@ fun SearchScreen(
                     if (reset) { repository.local.addSearchHistory(keyword); history = repository.local.searchHistory() }
                 }
                 .onFailure {
+                    if (!coroutineContext[kotlinx.coroutines.Job]!!.isActive) return@launch
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     error = it.message ?: localized("搜索失败，请稍后重试。","Search failed. Try again.")
                 }
@@ -198,9 +213,9 @@ fun SearchScreen(
     ) {
         item(key = "search-header", span = StaggeredGridItemSpan.FullLine) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val focusManager = LocalFocusManager.current
         OutlinedTextField(shape = MaterialTheme.shapes.medium,
             value = query, onValueChange = {
+                if (loading) cancelSearch()
                 query = it
                 if (it.trim() != submitted) {
                     submitted = ""
@@ -208,12 +223,13 @@ fun SearchScreen(
                     items = emptyList()
                     hasMore = false
                 }
-            }, readOnly = loading,
+            },
             modifier = Modifier.fillMaxWidth().testTag("search-input"), singleLine = true,
             placeholder = { Text(uiString(io.github.u0axuan.goofishlite.R.string.search_hint)) },
             leadingIcon = {
                 if (query.isEmpty()) Icon(Icons.Outlined.Search, contentDescription = null)
-                else TextButton(enabled = !loading, onClick = {
+                else TextButton(onClick = {
+                    cancelSearch()
                     query = ""
                     submitted = ""
                     items = emptyList()
@@ -221,7 +237,9 @@ fun SearchScreen(
                     hasMore = false
                 }) { Text(localized("清空","Clear")) }
             },
-            trailingIcon = { TextButton(onClick = { focusManager.clearFocus(); runSearch(true) }, enabled = query.isNotBlank() && !loading) { Text(localized("搜索","Search")) } },
+            trailingIcon = {
+                if (loading) TextButton(onClick = { cancelSearch() }) { Text(localized("停止","Stop")) }
+                else TextButton(onClick = { runSearch(true) }, enabled = query.isNotBlank()) { Text(localized("搜索","Search")) } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); runSearch(true) })
         )
