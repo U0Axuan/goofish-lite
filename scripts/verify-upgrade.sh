@@ -30,9 +30,6 @@ PYCODE
 adb shell input keyevent KEYCODE_HOME
 sleep 5
 dismiss_launcher_anr
-gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
-adb pull /sdcard/Pictures/GoofishTests ui-captures
-for name in HOME SEARCH FAVORITES MESSAGES PROFILE LISTING LARGE SKU WATCH COMPARE ENGLISH LICENSE DROPS ALERTS UNDO PREVIEW ACTIONS PICKS VARIANT INBOX TIMELINE SELLER SELLREVIEW; do test -s "ui-captures/$name.png"; done
 old="$RUNNER_TEMP/goofish-lite-v0.17.0.apk"
 curl --fail --location --retry 3 --connect-timeout 20 --output "$old" 'https://github.com/U0Axuan/goofish-lite/releases/download/v0.17.0/Goofish-Lite-v0.17.0.apk'
  "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$old" | grep -F "certificate SHA-256 digest: 6fdeeaa7f9e40867d901e8f8f8fe0cece05106ea3458a184925c68c7830d5304"
@@ -47,6 +44,7 @@ grep -Eq 'versionCode=26([[:space:]]|$)' "$RUNNER_TEMP/stable-installed.txt"
 grep -Fq 'versionName=0.17.1' "$RUNNER_TEMP/stable-installed.txt"
 echo "Signed stable to stable in-place installation verified"
 dismiss_launcher_anr
+mkdir -p ui-captures
 adb shell am force-stop io.github.u0axuan.goofishlite
 adb shell am start -W -n io.github.u0axuan.goofishlite/.MainActivity | tee "$RUNNER_TEMP/cold.txt"
 grep -q "Status: ok" "$RUNNER_TEMP/cold.txt"
@@ -63,11 +61,16 @@ for attempt in {1..6}; do
        grep -Fq '首页' "$RUNNER_TEMP/release-window.xml"; then
         adb exec-out screencap -p > ui-captures/RELEASE.png
         echo "Optimized release home rendered"
-        exit 0
+        break
     fi
 done
+if [[ ! -s ui-captures/RELEASE.png ]]; then
 adb exec-out screencap -p > ui-captures/RELEASE-FAILED.png
 adb logcat -b crash -d -t 100 || true
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
 echo "Optimized app did not render its home screen" >&2
 exit 1
+fi
+gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
+adb pull /sdcard/Pictures/GoofishTests/. ui-captures/
+for name in HOME SEARCH FAVORITES MESSAGES PROFILE LISTING LARGE SKU WATCH COMPARE ENGLISH LICENSE DROPS ALERTS UNDO PREVIEW ACTIONS PICKS VARIANT INBOX TIMELINE SELLER SELLREVIEW; do test -s "ui-captures/$name.png"; done
