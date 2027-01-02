@@ -151,3 +151,6 @@ BrowseState 保存当前搜索选择，DiscoveryControls 复用对比页。新�
 
 ## 0.14.0 · 2027-01-02
 CompareItems 共享规格与详情路径。ComparisonTest 检查库存和非正价格，compareActualOption 模拟手机与配件的价差、收藏和清除。升级基线 0.13.0。
+
+## 0.15.0 · 2027-01-02
+InboxState 由账号作用域持有，ChatTimeline 处理阅读中推送。ConversationFilterTest 和两项合成会话 UI 测试覆盖过滤、草稿、跳转，覆盖升级基线 0.14.0。

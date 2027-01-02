@@ -327,6 +327,49 @@ class ProductUiTest {
         rule.runOnIdle { assertTrue(state.picks.value.isEmpty()) }
     }
 
+    @Test fun filterInboxAndKeepDraft() {
+        val inbox = InboxState()
+        val rows = listOf(ChatConversation("a","1","小林", lastMessage="周末可以", unreadCount=2,
+            itemTitle="蓝牙耳机",pairFirst="me",pairSecond="1"),
+            ChatConversation("b","2","小周",itemTitle="机械键盘",pairFirst="me",pairSecond="2"))
+        inbox.drafts["b"] = "请问可以自提吗？"
+        var show by mutableStateOf(true)
+        rule.setContent { GoofishLiteTheme {
+            if (show) Column(Modifier.fillMaxSize().padding(16.dp)) {
+                ConversationList(rows, inbox, setOf("a"), emptySet(), {}, {}, {})
+            }
+        } }
+        rule.onNodeWithText("小林").assertIsDisplayed()
+        capture("INBOX")
+        rule.onNodeWithText("未读").performClick()
+        rule.onNodeWithText("小周").assertDoesNotExist()
+        rule.onNodeWithText("草稿").performClick()
+        rule.onNodeWithText("小林").assertDoesNotExist()
+        rule.runOnIdle { show = false }
+        rule.waitForIdle()
+        rule.runOnIdle { show = true }
+        rule.onNodeWithText("草稿 · 请问可以自提吗？").assertIsDisplayed()
+        rule.onNodeWithTag("chat-query").performTextInput("耳机")
+        rule.onNodeWithText("没有匹配的会话，查看全部").performClick()
+        rule.onNodeWithText("小林").assertExists()
+    }
+
+    @Test fun incomingMessageKeepsReadingPosition() {
+        var rows by mutableStateOf((1..35).map {
+            ChatMessage("$it","a","peer","历史消息 $it",it.toLong(),false)
+        })
+        rule.setContent { GoofishLiteTheme { ChatTimeline(rows, "me", "", Modifier.fillMaxSize().padding(16.dp)) } }
+        rule.onNodeWithText("历史消息 35").assertIsDisplayed()
+        rule.onNodeWithTag("chat-history").performScrollToIndex(20)
+        rule.onNodeWithText("历史消息 15").assertIsDisplayed()
+        rule.runOnIdle { rows = rows + ChatMessage("36","a","peer","刚收到的新消息",36L,false) }
+        rule.onNodeWithText("历史消息 15").assertIsDisplayed()
+        rule.onNodeWithText("有新消息 · 回到底部").assertIsDisplayed()
+        capture("TIMELINE")
+        rule.onNodeWithText("有新消息 · 回到底部").performClick()
+        rule.onNodeWithText("刚收到的新消息").assertIsDisplayed()
+    }
+
     @Test fun compareActualOption() {
         val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         val phone = item.copy(id = "98176", title = "手机与配件")

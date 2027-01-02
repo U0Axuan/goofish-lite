@@ -86,6 +86,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
     }
     var focusSearch by remember { mutableStateOf(false) }
     val home = remember(user?.userId) { BrowseState() }
+    val inboxState = remember(user?.userId) { io.github.u0axuan.goofishlite.ui.screens.InboxState() }
     val search = remember(user?.userId) { BrowseState() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -246,6 +247,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                             selectedTab = AppTab.MESSAGES
                         })
                         AppTab.MESSAGES -> MessagesScreen(
+                            inboxState = inboxState,
                             repository = repository,
                             user = user,
                             pendingItem = pendingChatItem,
