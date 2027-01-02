@@ -154,3 +154,6 @@ CompareItems 共享规格与详情路径。ComparisonTest 检查库存和非正�
 
 ## 0.15.0 · 2027-01-02
 InboxState 由账号作用域持有，ChatTimeline 处理阅读中推送。ConversationFilterTest 和两项合成会话 UI 测试覆盖过滤、草稿、跳转，覆盖升级基线 0.14.0。
+
+## 0.16.0 · 2027-01-02
+PublishScreen 配对图片与上传内容，GoofishApi 接收整数分；MyItemsSheet 筛选已加载商品。SellingTest 和合成图片、商品分页仪器测试，不调用真实交易接口。升级基线 0.15.0。

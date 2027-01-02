@@ -327,6 +327,56 @@ class ProductUiTest {
         rule.runOnIdle { assertTrue(state.picks.value.isEmpty()) }
     }
 
+    @Test fun sellerFilterAndPagination() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val active = GoofishItem("744", "便携显示器", "¥299", itemStatus = 0)
+        val sold = GoofishItem("755", "机械键盘", "¥99", itemStatus = 1)
+        rule.setContent { GoofishLiteTheme {
+            MyItemsSheet(repo, load = { page ->
+                if (page == 1) MyItemsPage(listOf(active), true) else MyItemsPage(listOf(sold), false)
+            }) {}
+        } }
+        rule.onNodeWithText("已售出").performClick()
+        rule.onNodeWithText("没有匹配商品，重置筛选").assertExists()
+        rule.onNodeWithText("加载更多").performClick()
+        rule.onNodeWithText(sold.title, substring = true).assertExists()
+        rule.onNodeWithText("下架").assertDoesNotExist()
+        rule.onNodeWithText("全部").performClick()
+        rule.onNodeWithText("编辑").assertExists()
+        capture("SELLER")
+        rule.onNode(hasSetTextAction()).performTextInput("755")
+        rule.onNodeWithText(active.title, substring = true).assertDoesNotExist()
+    }
+
+    @Test fun reviewPhotoOrder() {
+        fun sample(i: Int): ListingPhoto {
+            val bitmap = android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(if (i == 1) 0xff64748b.toInt() else 0xff164e63.toInt())
+            val bytes = java.io.ByteArrayOutputStream()
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bytes)
+            bitmap.recycle()
+            return ListingPhoto(android.net.Uri.parse("content://example/$i"),
+                PublishImageInput(bytes.toByteArray(), "$i.jpg", "image/jpeg", 32,32))
+        }
+        val original = listOf(sample(1), sample(2))
+        var photos by mutableStateOf(original)
+        var preview by mutableStateOf(false)
+        rule.setContent { GoofishLiteTheme {
+            Column(Modifier.fillMaxSize().padding(20.dp)) {
+                if (!preview) PhotoEditor(photos, true) { photos = it }
+                else ListingPreview("便携显示器", "自用，含支架与连接线。", "199.99", "299", photos, "示例地区", false, true)
+            }
+        } }
+        rule.onNodeWithText("设为封面").performClick()
+        rule.runOnIdle { assertEquals(original.reversed(), photos); preview = true }
+        rule.onNodeWithText("¥199.99").assertExists()
+        rule.onNodeWithText("仅自提").assertExists()
+        capture("SELLREVIEW")
+        rule.runOnIdle { preview = false }
+        rule.onAllNodesWithText("移除")[0].performClick()
+        rule.runOnIdle { assertEquals(original.take(1), photos) }
+    }
+
     @Test fun filterInboxAndKeepDraft() {
         val inbox = InboxState()
         val rows = listOf(ChatConversation("a","1","小林", lastMessage="周末可以", unreadCount=2,

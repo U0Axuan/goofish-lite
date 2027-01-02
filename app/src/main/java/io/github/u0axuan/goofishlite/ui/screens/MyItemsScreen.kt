@@ -2,6 +2,12 @@ package io.github.u0axuan.goofishlite.ui.screens
 import io.github.u0axuan.goofishlite.ui.localized
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import io.github.u0axuan.goofishlite.data.model.SellerFilter
+import io.github.u0axuan.goofishlite.data.model.sellerListings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +39,14 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
+fun MyItemsSheet(repository: GoofishRepository,
+                 load: suspend (Int) -> io.github.u0axuan.goofishlite.data.model.MyItemsPage = { repository.api.getMyItems(it) },
+                 onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf(SellerFilter.ALL) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(query, filter) { list.scrollToItem(0) }
     var items by remember { mutableStateOf(emptyList<GoofishItem>()) }
     var selected by remember { mutableStateOf<GoofishItem?>(null) }
     var editDraft by remember { mutableStateOf<EditItemDraft?>(null) }
@@ -51,7 +64,7 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
     LaunchedEffect(refresh) {
         loading = true
         error = ""
-        runCatching { repository.api.getMyItems(1) }
+        runCatching { load(1) }
             .onSuccess {
                 items = it.items.distinctBy { item -> item.id }
                 page = 1
@@ -61,7 +74,9 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
         loading = false
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val visible = remember(items, query, filter) { sellerListings(items, query, filter) }
+    ModalBottomSheet(onDismissRequest = { if (!downShelving) onDismiss() },
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -72,15 +87,30 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(localized("我的商品","My listings"), style = MaterialTheme.typography.titleLarge)
-                    Text(localized("${items.size} 件已加载","${items.size} loaded"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(localized("匹配 ${visible.size} / 已加载 ${items.size}","Showing ${visible.size} of ${items.size} loaded"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { refresh++ }, enabled = !loading && !downShelving) { Text(localized("刷新","Refresh")) }
+                TextButton(onClick = { refresh++ }, enabled = !loading && !loadingMore && !downShelving && editLoadingId.isBlank()) { Text(localized("刷新","Refresh")) }
             }
-            Text(
-                localized("支持编辑标题、描述和售价，也可以逐条下架；图片、分类和其他属性会保留。","Edit a title, description or price, or unlist an item. Check the official app for current status."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (items.isNotEmpty()) {
+                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    label = { Text(localized("搜索已加载的标题或商品编号","Search loaded titles or IDs")) },
+                    trailingIcon = if (query.isBlank()) null else {
+                        { TextButton(onClick = { query = "" }) { Text(localized("清空","Clear")) } }
+                    })
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SellerFilter.entries.forEach { option ->
+                        FilterChip(selected = filter == option, shape = MaterialTheme.shapes.medium,
+                            onClick = { focus.clearFocus(); filter = option },
+                            label = { Text(when (option) {
+                                SellerFilter.ALL -> localized("全部","All")
+                                SellerFilter.ACTIVE -> localized("在售","Active")
+                                SellerFilter.SOLD -> localized("已售出","Sold")
+                                SellerFilter.OTHER -> localized("其他","Other")
+                            }) })
+                    }
+                }
+            }
             if (error.isNotBlank()) {
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -89,11 +119,16 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
             } else if (items.isEmpty()) {
                 EmptyState(message = localized("暂时没有获取到在售商品。可在官方闲鱼 App 核对商品状态。","No active listings returned. Check the official app."))
             } else {
-                LazyColumn(
+                LazyColumn(state = list,
                     modifier = Modifier.heightIn(max = 560.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(items, key = { it.id }) { item ->
+                    if (visible.isEmpty()) item {
+                        TextButton(onClick = { query = ""; filter = SellerFilter.ALL; focus.clearFocus() }) {
+                            Text(localized("没有匹配商品，重置筛选","No matches. Reset filters"))
+                        }
+                    }
+                    items(visible, key = { it.id }) { item ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             ProductCard(
                                 item = item,
@@ -126,9 +161,9 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
                                                     editLoadingId = ""
                                                 }
                                             },
-                                            enabled = editLoadingId.isBlank() && !downShelving
+                                            enabled = editLoadingId.isBlank() && !downShelving && !loading && !loadingMore
                                         ) { Text(if (editLoadingId == item.id) localized("读取中…","Loading…") else localized("编辑","Edit")) }
-                                        TextButton(onClick = { downShelfTarget = item }, enabled = !downShelving) { Text(localized("下架","Unlist")) }
+                                        TextButton(onClick = { downShelfTarget = item }, enabled = !downShelving && !loading && !loadingMore && editLoadingId.isBlank()) { Text(localized("下架","Unlist")) }
                                     }
                                 }
                             }
@@ -142,7 +177,7 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
                                     scope.launch {
                                         loadingMore = true
                                         error = ""
-                                        runCatching { repository.api.getMyItems(page + 1) }
+                                        runCatching { load(page + 1) }
                                             .onSuccess { result ->
                                                 items = (items + result.items).distinctBy { it.id }
                                                 page++
@@ -153,7 +188,7 @@ fun MyItemsSheet(repository: GoofishRepository, onDismiss: () -> Unit) {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = !loadingMore
+                                enabled = !loadingMore && !loading && !downShelving
                             ) {
                                 if (loadingMore) CircularProgressIndicator() else Text(localized("加载更多","Load more"))
                             }

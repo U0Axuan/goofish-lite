@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
+import io.github.u0axuan.goofishlite.data.model.saleCents
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -82,8 +83,10 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
     var originalPrice by remember { mutableStateOf(savedDraft.optString("originalPrice")) }
     var freeShipping by remember { mutableStateOf(savedDraft.optBoolean("freeShipping", true)) }
     var pickupOnly by remember { mutableStateOf(savedDraft.optBoolean("pickupOnly", false)) }
-    var imageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    var images by remember { mutableStateOf<List<PublishImageInput>>(emptyList()) }
+    var photos by remember { mutableStateOf<List<ListingPhoto>>(emptyList()) }
+    val images = remember(photos) { photos.mapIndexed { index, photo ->
+        photo.input.copy(fileName = "goofish_${index + 1}.jpg")
+    } }
     var address by remember { mutableStateOf<PublishAddress?>(null) }
     var addressLoading by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
@@ -132,15 +135,23 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(9)) { uris ->
         if (uris.isNotEmpty()) {
-            val selected = uris.take(9)
-            imageUris = selected
-            scope.launch {
+            val additions = uris.distinct().filterNot { uri -> photos.any { it.source == uri } }
+            if (additions.isEmpty()) error = localized("这些图片已添加。","Already added.")
+            else if (photos.size + additions.size > 9) {
+                error = localized("最多 9 张，还可添加 ${9 - photos.size} 张。","Up to ${9 - photos.size} more photos.")
+            } else {
                 selectingImages = true
                 error = ""
-                runCatching { readPublishImages(context, selected) }
-                    .onSuccess { images = it }
-                    .onFailure { error = it.message ?: localized("读取图片失败。","Cannot read photo.") }
-                selectingImages = false
+                scope.launch {
+                    try {
+                        val decoded = readPublishImages(context, additions)
+                        check(decoded.size == additions.size)
+                        photos = photos + additions.zip(decoded, ::ListingPhoto)
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) {
+                        error = localized("新图片读取失败，原图片未变。请重新选择。","Could not read new photos. Existing photos retained.")
+                    } finally { selectingImages = false }
+                }
             }
         }
     }
@@ -163,6 +174,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                 }
                 Text(localized("商品信息将直接提交到你的闲鱼账号。文字和价格草稿自动保存在本机；图片需在下次打开时重新选择。","Your listing goes directly to Goofish. Text and prices are saved locally."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                    enabled = !publishing,
                     value = title,
                     onValueChange = { title = it.take(60) },
                     modifier = Modifier.fillMaxWidth(),
@@ -171,6 +183,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                     singleLine = true
                 )
                 OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                    enabled = !publishing,
                     value = description,
                     onValueChange = { description = it.take(2000) },
                     modifier = Modifier.fillMaxWidth(),
@@ -180,15 +193,21 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                        enabled = !publishing,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        isError = price.isNotBlank() && saleCents(price) == null,
                         value = price,
-                        onValueChange = { value -> price = value.filter { it.isDigit() || it == '.' }.take(9) },
+                        onValueChange = { value -> price = value },
                         modifier = Modifier.weight(1f),
                         label = { Text(localized("售价（元）","Price (CNY)")) },
                         singleLine = true
                     )
                     OutlinedTextField(shape = MaterialTheme.shapes.medium,
+                        enabled = !publishing,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        isError = originalPrice.isNotBlank() && saleCents(originalPrice) == null,
                         value = originalPrice,
-                        onValueChange = { value -> originalPrice = value.filter { it.isDigit() || it == '.' }.take(9) },
+                        onValueChange = { value -> originalPrice = value },
                         modifier = Modifier.weight(1f),
                         label = { Text(localized("原价（选填）","Original price (optional)")) },
                         singleLine = true
@@ -197,26 +216,20 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(shape = MaterialTheme.shapes.medium, onClick = {
                         imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }, enabled = !selectingImages && !publishing) { Text(localized("选择商品图片（最多 9 张）","Choose up to 9 photos")) }
+                    }, enabled = !selectingImages && !publishing && photos.size < 9) { Text(if (photos.isEmpty()) localized("选择商品图片","Choose photos") else localized("追加图片","Add photos")) }
                     Spacer(Modifier.weight(1f))
                     Text("${images.size}/9", style = MaterialTheme.typography.labelMedium)
                 }
                 if (selectingImages) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                if (imageUris.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        imageUris.forEach { uri ->
-                            AsyncImage(model = uri, contentDescription = localized("待发布图片","Listing photo"), modifier = Modifier.size(84.dp).clip(MaterialTheme.shapes.medium))
-                        }
-                    }
-                }
+                PhotoEditor(photos, !selectingImages && !publishing) { photos = it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = freeShipping, onCheckedChange = {
+                    Checkbox(enabled = !publishing, checked = freeShipping, onCheckedChange = {
                         freeShipping = it
                         if (it) pickupOnly = false
                     })
                     Text(localized("包邮","Free shipping"))
                     Spacer(Modifier.weight(1f))
-                    Checkbox(checked = pickupOnly, onCheckedChange = {
+                    Checkbox(enabled = !publishing, checked = pickupOnly, onCheckedChange = {
                         pickupOnly = it
                         if (it) freeShipping = false
                     })
@@ -238,8 +251,8 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                         if (error.isBlank()) confirmVisible = true
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !publishing && !selectingImages
-                ) { Text(if (publishing) localized("正在发布…","Publishing…") else localized("确认发布","Confirm")) }
+                    enabled = !publishing && !selectingImages && !addressLoading
+                ) { Text(if (publishing) localized("正在发布…","Publishing…") else localized("预览并确认","Review listing")) }
             }
         }
     }
@@ -249,7 +262,7 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
             onDismissRequest = { confirmVisible = false },
             title = { Text(localized("确认发布闲置？","Publish item?")) },
             text = {
-                Text(localized("${title.trim()}\n售价：¥${price.trim()}\n地址：${address?.displayName}\n\n确认后将直接向闲鱼提交商品，不会自动重复提交。","${title.trim()}\nPrice: ¥${price.trim()}\nAddress: ${address?.displayName}\nConfirm to submit once to Goofish."))
+                ListingPreview(title, description, price, originalPrice, photos, address?.displayName.orEmpty(), freeShipping, pickupOnly)
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -261,8 +274,8 @@ fun PublishScreen(repository: GoofishRepository, onDismiss: () -> Unit) {
                             repository.api.publishItem(
                                 title = title.trim(),
                                 description = description.trim(),
-                                price = price.toDouble(),
-                                originalPrice = originalPrice.toDoubleOrNull(),
+                                priceCents = requireNotNull(saleCents(price)),
+                                originalCents = saleCents(originalPrice),
                                 freeShipping = freeShipping,
                                 pickupOnly = pickupOnly,
                                 images = images,
@@ -307,8 +320,8 @@ private fun validatePublishForm(
 ): String = when {
     title.isBlank() -> localized("请填写商品标题。","Enter a title.")
     description.isBlank() -> localized("请填写商品描述。","Enter a description.")
-    price.toDoubleOrNull() == null || price.toDouble() <= 0.0 -> localized("请填写有效的售价。","Enter a valid price.")
-    originalPrice.isNotBlank() && (originalPrice.toDoubleOrNull() == null || originalPrice.toDouble() < price.toDouble()) -> localized("原价必须是有效数字，且不低于售价。","Original price must be at least the selling price.")
+    saleCents(price) == null -> localized("售价须大于零，最多两位小数，含小数点共 9 位以内。","Enter a positive price, max 9 characters and 2 decimals.")
+    originalPrice.isNotBlank() && (saleCents(originalPrice) ?: 0L) < requireNotNull(saleCents(price)) -> localized("原价必须是有效数字，且不低于售价。","Original price must be at least the selling price.")
     images.isEmpty() -> localized("请至少选择一张商品图片。","Choose at least one image.")
     address == null -> localized("请先获取并确认闲鱼发布地址。","Confirm the address first.")
     else -> ""
@@ -378,3 +391,48 @@ private suspend fun resolveDeviceLocation(context: Context): Location = withCont
     } ?: throw IllegalStateException(localized("获取定位超时，请确认系统定位已开启后重试。","Location timed out. Try again."))
 }
 
+
+data class ListingPhoto(val source: Uri, val input: PublishImageInput)
+
+@Composable
+fun PhotoEditor(photos: List<ListingPhoto>, enabled: Boolean, update: (List<ListingPhoto>) -> Unit) {
+    if (photos.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        photos.forEachIndexed { index, photo ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                AsyncImage(model = photo.input.bytes, contentDescription = localized("商品图片","Photo ") + (index + 1),
+                    modifier = Modifier.size(104.dp).clip(MaterialTheme.shapes.medium))
+                TextButton(enabled = enabled && index > 0, onClick = {
+                    update(listOf(photo) + photos.filterIndexed { i, _ -> i != index })
+                }) { Text(if (index == 0) localized("封面","Cover") else localized("设为封面","Set cover")) }
+                TextButton(enabled = enabled, onClick = {
+                    update(photos.filterIndexed { i, _ -> i != index })
+                }) { Text(localized("移除","Remove")) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ListingPreview(title: String, description: String, price: String, original: String, photos: List<ListingPhoto>,
+                   address: String, freeShipping: Boolean, pickupOnly: Boolean) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title.trim(), style = MaterialTheme.typography.titleMedium)
+        Text("¥" + price.trim(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        if (original.isNotBlank()) Text(localized("原价 ¥","Original ¥") + original.trim())
+        Text(when {
+            pickupOnly -> localized("仅自提","Pickup only")
+            freeShipping -> localized("包邮","Free shipping")
+            else -> localized("不包邮","Shipping extra")
+        })
+        Text(address)
+        Text(localized("图片 ${photos.size} 张 · 首张为封面","Photos: ${photos.size} · First is cover"), style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            photos.forEach { photo ->
+                AsyncImage(photo.input.bytes, localized("待发布图片","Photo"), Modifier.size(100.dp).clip(MaterialTheme.shapes.medium))
+            }
+        }
+        Text(description.trim())
+        Text(localized("点「提交发布」后商品将提交到闲鱼。","Publishing submits this listing to Goofish."), style = MaterialTheme.typography.bodySmall)
+    }
+}

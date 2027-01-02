@@ -73,7 +73,7 @@ fun EditItemDialog(
                 )
                 OutlinedTextField(shape = MaterialTheme.shapes.medium,
                     value = price,
-                    onValueChange = { price = it.filter { char -> char.isDigit() || char == '.' }.take(9) },
+                    onValueChange = { price = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(localized("售价（元）","Price (CNY)")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -102,7 +102,7 @@ fun EditItemDialog(
                     error = when {
                         title.isBlank() -> localized("请填写商品标题。","Enter a title.")
                         description.isBlank() -> localized("请填写商品描述。","Enter a description.")
-                        price.toDoubleOrNull() == null || price.toDouble() <= 0.0 -> localized("请填写有效的售价。","Enter a valid price.")
+                        io.github.u0axuan.goofishlite.data.model.saleCents(price) == null -> localized("售价须大于零，最多两位小数，含小数点共 9 位以内。","Enter a valid price.")
                         else -> ""
                     }
                     if (error.isBlank()) confirming = true

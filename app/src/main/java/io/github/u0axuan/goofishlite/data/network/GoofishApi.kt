@@ -550,8 +550,8 @@ class GoofishApi(private val onCookieChanged: (String) -> Unit = {}) {
     suspend fun publishItem(
         title: String,
         description: String,
-        price: Double,
-        originalPrice: Double?,
+        priceCents: Long,
+        originalCents: Long?,
         freeShipping: Boolean,
         pickupOnly: Boolean,
         images: List<PublishImageInput>,
@@ -559,7 +559,7 @@ class GoofishApi(private val onCookieChanged: (String) -> Unit = {}) {
     ): PublishResult = withContext(Dispatchers.IO) {
         if (myUserId().isBlank()) throw GoofishApiException("请先登录闲鱼账号。")
         if (title.isBlank() || description.isBlank()) throw GoofishApiException("请填写商品标题和描述。")
-        if (price <= 0.0) throw GoofishApiException("商品价格必须大于 0。")
+        if (priceCents <= 0 || (originalCents != null && originalCents < priceCents)) throw GoofishApiException("商品价格无效。")
         if (images.isEmpty()) throw GoofishApiException("至少选择一张商品图片。")
         if (images.size > 9) throw GoofishApiException("最多上传 9 张商品图片。")
 
@@ -636,8 +636,8 @@ class GoofishApi(private val onCookieChanged: (String) -> Unit = {}) {
             .put("supportFreight", freeShipping)
             .put("onlyTakeSelf", false)
         if (!freeShipping) fee.put("templateId", "0")
-        val priceData = JSONObject().put("priceInCent", (price * 100).toLong().toString())
-        originalPrice?.takeIf { it > 0.0 }?.let { priceData.put("origPriceInCent", (it * 100).toLong().toString()) }
+        val priceData = JSONObject().put("priceInCent", priceCents.toString())
+        originalCents?.let { priceData.put("origPriceInCent", it.toString()) }
         val publishData = JSONObject()
             .put("freebies", false)
             .put("itemTypeStr", "b")
