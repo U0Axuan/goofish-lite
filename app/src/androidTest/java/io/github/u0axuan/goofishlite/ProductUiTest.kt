@@ -230,20 +230,36 @@ class ProductUiTest {
     private fun capture(name: String) {
         rule.waitForIdle()
         val inst = InstrumentationRegistry.getInstrumentation()
-        val resolver = inst.targetContext.contentResolver
-        val values = android.content.ContentValues().apply {
-            put("_display_name", "$name.png")
-            put("mime_type", "image/png")
-            put("relative_path", "Pictures/GoofishTests/")
-        }
-        val out = requireNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
-        // The system compositor may still display the previous frame after Compose goes idle.
+        // Capture first. Keep the MediaStore entry pending until the PNG is complete.
         android.os.SystemClock.sleep(380)
         val bitmap = requireNotNull(inst.uiAutomation.takeScreenshot())
-        requireNotNull(resolver.openOutputStream(out)).use {
-            assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        val resolver = inst.targetContext.contentResolver
+        try {
+            for (attempt in 1..3) {
+                val values = android.content.ContentValues().apply {
+                    put("_display_name", "$name.png")
+                    put("mime_type", "image/png")
+                    put("relative_path", "Pictures/GoofishTests/")
+                    put("is_pending", 1)
+                }
+                val out = requireNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+                try {
+                    requireNotNull(resolver.openOutputStream(out)).use {
+                        assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                    values.clear()
+                    values.put("is_pending", 0)
+                    check(resolver.update(out, values, null, null) == 1)
+                    return
+                } catch (e: java.io.FileNotFoundException) {
+                    resolver.delete(out, null, null)
+                    if (attempt == 3) throw e
+                    android.os.SystemClock.sleep(300)
+                }
+            }
+        } finally {
+            bitmap.recycle()
         }
-        bitmap.recycle()
     }
 
     @Test fun filteredFeedCanHideAndRestoreItems() {
