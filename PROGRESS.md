@@ -160,3 +160,6 @@ PublishScreen 配对图片与上传内容，GoofishApi 接收整数分；MyItems
 
 ## 0.17.0 · 2027-01-02
 FavoritesState、InboxState 和主页滚动位置按账号隔离。TabStateTest 验证预取索引与超时，两项 UI 回归检查模拟请求次数和空页入口。覆盖升级基线 0.16.0。
+
+## 0.17.1 · 2027-01-02
+正式版精简，scripts/check-apk-size.py 比较签名 APK，验证 DEX、Worker、许可文件和下载体积。升级基线 v0.17.0，升级后检查正式版首页。
