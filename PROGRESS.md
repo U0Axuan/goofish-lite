@@ -157,3 +157,6 @@ InboxState 由账号作用域持有，ChatTimeline 处理阅读中推送。Conve
 
 ## 0.16.0 · 2027-01-02
 PublishScreen 配对图片与上传内容，GoofishApi 接收整数分；MyItemsSheet 筛选已加载商品。SellingTest 和合成图片、商品分页仪器测试，不调用真实交易接口。升级基线 0.15.0。
+
+## 0.17.0 · 2027-01-02
+FavoritesState、InboxState 和主页滚动位置按账号隔离。TabStateTest 验证预取索引与超时，两项 UI 回归检查模拟请求次数和空页入口。覆盖升级基线 0.16.0。

@@ -1,6 +1,7 @@
 package io.github.u0axuan.goofishlite.ui
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.github.u0axuan.goofishlite.ui.screens.BrowseState
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.testTag
@@ -87,6 +88,9 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
     var focusSearch by remember { mutableStateOf(false) }
     val home = remember(user?.userId) { BrowseState() }
     val inboxState = remember(user?.userId) { io.github.u0axuan.goofishlite.ui.screens.InboxState() }
+    val favorites = remember(user?.userId) { io.github.u0axuan.goofishlite.ui.screens.FavoritesState(user != null) }
+    val profileScroll = remember(user?.userId) { androidx.compose.foundation.ScrollState(0) }
+    val navScope = androidx.compose.runtime.rememberCoroutineScope()
     val search = remember(user?.userId) { BrowseState() }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -95,6 +99,14 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
         keyboard?.hide()
         if (tab == selectedTab && tab == AppTab.HOME) home.toTop.value++
         if (tab == selectedTab && tab == AppTab.SEARCH) search.toTop.value++
+        if (tab == selectedTab) navScope.launch {
+            when (tab) {
+                AppTab.FAVORITES -> (if (favorites.remote.value) favorites.remoteList else favorites.localList).scrollToItem(0)
+                AppTab.MESSAGES -> inboxState.list.scrollToItem(0)
+                AppTab.PROFILE -> profileScroll.scrollTo(0)
+                else -> Unit
+            }
+        }
         focusSearch = false
         selectedTab = tab
     }
@@ -242,12 +254,15 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                                 selectedTab = AppTab.MESSAGES
                             }
                         )
-                        AppTab.FAVORITES -> FavoritesScreen(repository, user, onContactSeller = { item ->
+                        AppTab.FAVORITES -> FavoritesScreen(repository, user, state = favorites,
+                            onSearch = { navigate(AppTab.SEARCH); search.toTop.value++; focusSearch = true },
+                            onContactSeller = { item ->
                             pendingChatItem = item
                             selectedTab = AppTab.MESSAGES
                         })
                         AppTab.MESSAGES -> MessagesScreen(
                             inboxState = inboxState,
+                            signIn = { navigate(AppTab.PROFILE); navScope.launch { profileScroll.scrollTo(0) } },
                             repository = repository,
                             user = user,
                             pendingItem = pendingChatItem,
@@ -255,6 +270,7 @@ fun GoofishLiteApp(repository: GoofishRepository, target: String? = null, consum
                             onUnreadCountChanged = { unreadCount = it }
                         )
                         AppTab.PROFILE -> ProfileScreen(
+                            pageScroll = profileScroll,
                             repository = repository,
                             user = user,
                             onUserChanged = {

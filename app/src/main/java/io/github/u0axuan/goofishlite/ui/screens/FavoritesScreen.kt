@@ -28,55 +28,75 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.LazyListState
 import io.github.u0axuan.goofishlite.data.model.*
 import io.github.u0axuan.goofishlite.data.model.UserProfile
 import io.github.u0axuan.goofishlite.data.repository.GoofishRepository
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+
+class FavoritesState(signedIn: Boolean) {
+    val remote = mutableStateOf(signedIn)
+    val rows = mutableStateOf(emptyList<GoofishItem>())
+    val page = mutableIntStateOf(1)
+    val more = mutableStateOf(false)
+    val query = mutableStateOf("")
+    val drops = mutableStateOf(false)
+    val order = mutableStateOf(SavedOrder.RECENT)
+    val localList = LazyListState()
+    val remoteList = LazyListState()
+    var fetchedAt: Long? = null
+    var applied: Triple<String, Boolean, SavedOrder>? = null
+    fun fresh(now: Long) = fetchedAt?.let { now - it in 0L until 60_000L } == true
+}
 
 @Composable
 fun FavoritesScreen(
     repository: GoofishRepository,
     user: UserProfile?,
     onContactSeller: (GoofishItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    state: FavoritesState = remember(user?.userId) { FavoritesState(user != null) },
+    onSearch: () -> Unit = {},
+    load: suspend (Int) -> FavoritePage = { repository.api.getRemoteFavorites(it) }
 ) {
     var library by remember { mutableStateOf<Boolean?>(null) }
-    var remoteMode by remember { mutableStateOf(user != null) }
-    var localItems by remember { mutableStateOf(emptyList<GoofishItem>()) }
-    var remoteItems by remember { mutableStateOf(emptyList<GoofishItem>()) }
+    var remoteMode by state.remote
+
+    var remoteItems by state.rows
     var selectedItem by remember { mutableStateOf<GoofishItem?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    var page by remember { mutableIntStateOf(1) }
-    var hasMore by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
+    var page by state.page
+    var hasMore by state.more
+    var loading by remember(remoteMode) { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var favoriteVersion by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    var paging by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    LaunchedEffect(Unit, favoriteVersion) { localItems = repository.local.favorites() }
-    LaunchedEffect(user?.userId) {
-        remoteMode = user != null
-    }
+    val localItems = remember(favoriteVersion) { repository.local.favorites() }
     LaunchedEffect(remoteMode, refresh, user?.userId) {
-        if (!remoteMode || user == null) return@LaunchedEffect
+        if (!remoteMode) paging?.cancel()
+        if (!remoteMode || user == null || state.fresh(android.os.SystemClock.elapsedRealtime())) return@LaunchedEffect
         loading = true
         error = ""
-        runCatching { repository.api.getRemoteFavorites(1) }
+        runCatching { load(1) }
             .onSuccess { result ->
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@LaunchedEffect
+                state.fetchedAt = android.os.SystemClock.elapsedRealtime()
                 remoteItems = result.items.distinctBy { it.id }
                 page = 1
                 hasMore = result.hasMore
             }
-            .onFailure { error = it.message ?: localized("无法获取闲鱼收藏。","Cannot load saved items.") }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: localized("无法获取闲鱼收藏。","Cannot load saved items.") }
         loading = false
     }
 
     val favoriteIds = remember(localItems) { localItems.map { it.id }.toSet() }
     val remote = remoteMode && user != null
-    var query by rememberSaveable { mutableStateOf("") }
-    var dropsOnly by rememberSaveable { mutableStateOf(false) }
-    var order by rememberSaveable { mutableStateOf(SavedOrder.RECENT) }
+    var query by state.query
+    var dropsOnly by state.drops
+    var order by state.order
     val prices = remember(favoriteVersion) { repository.local.savedPrices() }
     val displayedItems = if (remote) remoteItems else remember(localItems, prices, query, dropsOnly, order) {
         filterSaved(localItems, prices, query, dropsOnly, order)
@@ -90,9 +110,15 @@ fun FavoritesScreen(
         return
     }
     val feedback = remember { androidx.compose.material3.SnackbarHostState() }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val list = if (remote) state.remoteList else state.localList
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(query, dropsOnly, order, remote) { list.scrollToItem(0) }
+    LaunchedEffect(query, dropsOnly, order, remote) {
+        val criteria = Triple(query, dropsOnly, order)
+        if (!remote && state.applied != criteria) {
+            list.scrollToItem(0)
+            state.applied = criteria
+        }
+    }
     androidx.activity.compose.BackHandler(enabled = !remote && (query.isNotEmpty() || dropsOnly || order != SavedOrder.RECENT)) {
         query = ""
         dropsOnly = false
@@ -107,7 +133,7 @@ fun FavoritesScreen(
             TextButton(onClick = { library = true }) { Text(localized("浏览历史","History")) }
             if (!remoteMode || user == null) TextButton(onClick = { library = false }) { Text(localized("对比与管理","Compare")) }
             if (remoteMode && user != null) {
-                TextButton(onClick = { refresh++ }, enabled = !loading) { Text(localized("刷新","Refresh")) }
+                TextButton(onClick = { state.fetchedAt = null; refresh++ }, enabled = !loading) { Text(localized("刷新","Refresh")) }
             }
         }
         if (!remote && localItems.isNotEmpty()) {
@@ -139,6 +165,7 @@ fun FavoritesScreen(
             else localized("本机收藏 · ${displayedItems.size}/${localItems.size}","Local · ${displayedItems.size}/${localItems.size}"),
             style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 8.dp)
         )
+        if (remote && loading && displayedItems.isNotEmpty()) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
         if (remote && error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (remote && loading && displayedItems.isEmpty()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
@@ -156,6 +183,9 @@ fun FavoritesScreen(
         } else if (displayedItems.isEmpty()) {
             EmptyState(
                 modifier = Modifier.fillMaxSize(),
+                heading = if (remote) localized("暂无账号收藏","No account saves") else localized("还没有本机收藏","No local saves"),
+                action = if (remote) localized("查看本机收藏","View local saves") else localized("去搜索","Search listings"),
+                onAction = { if (remote) remoteMode = false else onSearch() },
                 message = if (remoteMode && user != null) localized("闲鱼账号当前没有返回收藏商品，或收藏接口暂不可用。","No saved items returned. The service may be unavailable.") else localized("在搜索结果或商品详情中点击心形图标，即可保存到本机。","Tap the heart on a listing to save it here.")
             )
         } else {
@@ -199,16 +229,17 @@ fun FavoritesScreen(
                         TextButton(
                             onClick = {
                                 if (loading) return@TextButton
-                                scope.launch {
+                                paging = scope.launch {
                                     loading = true
                                     error = ""
-                                    runCatching { repository.api.getRemoteFavorites(page + 1) }
+                                    runCatching { load(page + 1) }
                                         .onSuccess { result ->
+                                            if (!isActive) return@launch
                                             remoteItems = (remoteItems + result.items).distinctBy { it.id }
                                             page++
                                             hasMore = result.hasMore
                                         }
-                                        .onFailure { error = it.message ?: localized("加载更多收藏失败。","Could not load more saved items.") }
+                                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: localized("加载更多收藏失败。","Could not load more saved items.") }
                                     loading = false
                                 }
                             },

@@ -72,17 +72,22 @@ fun FeedSkeleton() {
     }
 }
 
+internal fun listingPositions(items: List<GoofishItem>) =
+    items.mapIndexed { index, item -> item.id to index }.toMap()
+
+internal fun lastListing(positions: Map<String, Int>, keys: List<Any>): Int =
+    keys.maxOfOrNull { if (it is String) positions[it] ?: -1 else -1 } ?: -1
+
 @Composable
-internal fun PrefetchListings(items: List<GoofishItem>, grid: LazyStaggeredGridState) {
+internal fun PrefetchListings(items: List<GoofishItem>, grid: LazyStaggeredGridState, positions: Map<String, Int>) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(grid, items) {
         if (items.isEmpty()) return@LaunchedEffect
-        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+        snapshotFlow { lastListing(positions, grid.layoutInfo.visibleItemsInfo.map { it.key }) }
             .distinctUntilChanged().collectLatest { last ->
                 if (last < 0) return@collectLatest
                 kotlinx.coroutines.delay(180)
-                // The header occupies index zero. Limit speculation to the next row.
-                for (i in last until minOf(last + 2, items.size)) {
+                for (i in last + 1 until minOf(last + 3, items.size)) {
                     val url = items[i].imageUrl
                     if (url.startsWith("https://")) {
                         context.imageLoader.execute(coil.request.ImageRequest.Builder(context)

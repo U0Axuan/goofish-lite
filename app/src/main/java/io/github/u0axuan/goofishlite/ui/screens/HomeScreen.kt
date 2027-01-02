@@ -93,7 +93,8 @@ fun HomeScreen(
     val favoriteIds = remember(saved) { saved.mapTo(hashSetOf()) { it.id } }
     androidx.activity.compose.BackHandler(enabled = shelf.isNotEmpty()) { shelf = "" }
     val gridState = browse.grid
-    PrefetchListings(visibleItems, gridState)
+    val positions = remember(visibleItems) { listingPositions(visibleItems) }
+    PrefetchListings(visibleItems, gridState, positions)
     val topSignal = browse.toTop.value
     LaunchedEffect(topSignal) {
         if (topSignal > 0) {
@@ -171,12 +172,12 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(visibleItems.size, hasMore, loadingMore, refreshing, autoPage, loadMoreError, user?.userId) {
+    LaunchedEffect(positions, hasMore, loadingMore, refreshing, autoPage, loadMoreError, user?.userId) {
         if (user == null || visibleItems.isEmpty() || !hasMore || loadingMore || refreshing || !autoPage || loadMoreError.isNotBlank()) {
             return@LaunchedEffect
         }
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .first { lastVisible -> lastVisible >= visibleItems.size - 3 }
+        snapshotFlow { lastListing(positions, gridState.layoutInfo.visibleItemsInfo.map { it.key }) }
+            .first { lastVisible -> lastVisible >= (visibleItems.size - 4).coerceAtLeast(0) }
         loadMore()
     }
 

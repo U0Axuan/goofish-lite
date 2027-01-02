@@ -71,7 +71,8 @@ fun ProfileScreen(
     onUserChanged: (UserProfile?) -> Unit,
     onMyItemsClick: () -> Unit,
     onPublishClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageScroll: androidx.compose.foundation.ScrollState = rememberScrollState()
 ) {
     var qrSession by remember { mutableStateOf<QrLoginSession?>(null) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -219,7 +220,7 @@ fun ProfileScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {

@@ -66,13 +66,14 @@ fun MessagesScreen(
     onPendingHandled: () -> Unit,
     onUnreadCountChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    signIn: () -> Unit = {},
     inboxState: InboxState = remember(user?.userId) { InboxState() }
 ) {
     val account = user?.userId.orEmpty()
     var pinned by remember(account) { mutableStateOf(repository.local.chatFlags(account,"pin")) }
     var muted by remember(account) { mutableStateOf(repository.local.chatFlags(account,"mute")) }
     val drafts = inboxState.drafts
-    var conversations by remember { mutableStateOf(emptyList<ChatConversation>()) }
+    var conversations by inboxState.rows
     var selected by remember { mutableStateOf<ChatConversation?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -147,7 +148,7 @@ fun MessagesScreen(
             }
         }
         if (user == null) {
-            EmptyState(modifier = Modifier.fillMaxSize(), message = localized("登录闲鱼账号后即可查看会话、读取聊天记录和发送文本消息。","Sign in to read and send messages."))
+            EmptyState(modifier = Modifier.fillMaxSize(), heading = localized("登录后查看消息","Sign in for messages"), action = localized("前往登录","Sign in"), onAction = signIn, message = localized("登录闲鱼账号后即可查看会话、读取聊天记录和发送文本消息。","Sign in to read and send messages."))
         } else {
             if (loading && conversations.isEmpty()) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -369,6 +370,7 @@ private fun SurfaceMessageBubble(message: ChatMessage) {
 
 // Kept in memory by the account-scoped app shell, never in saved instance state.
 class InboxState {
+    val rows = mutableStateOf(emptyList<ChatConversation>())
     val drafts = mutableStateMapOf<String, String>()
     var query by mutableStateOf("")
     var filter by mutableStateOf(ConversationFilter.ALL)

@@ -76,6 +76,9 @@ import io.github.u0axuan.goofishlite.data.repository.GoofishRepository
 fun EmptyState(
     modifier: Modifier = Modifier,
     message: String,
+    heading: String? = null,
+    action: String? = null,
+    onAction: () -> Unit = {}
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -86,7 +89,7 @@ fun EmptyState(
             modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = uiString(R.string.empty_title),
+            text = heading ?: uiString(R.string.empty_title),
             style = MaterialTheme.typography.titleMedium
         )
         Spacer(Modifier.height(6.dp))
@@ -96,6 +99,10 @@ fun EmptyState(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (action != null) {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onAction, shape = MaterialTheme.shapes.medium) { Text(action) }
+        }
     }
 }
 

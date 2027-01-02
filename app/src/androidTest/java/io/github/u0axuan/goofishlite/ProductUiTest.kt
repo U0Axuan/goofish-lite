@@ -327,6 +327,42 @@ class ProductUiTest {
         rule.runOnIdle { assertTrue(state.picks.value.isEmpty()) }
     }
 
+    @Test fun savedPageSkipsDuplicateRequests() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val state = FavoritesState(true)
+        var show by mutableStateOf(true)
+        var calls = 0
+        rule.setContent { GoofishLiteTheme {
+            if (show) FavoritesScreen(repo, UserProfile(userId = "demo"), {}, state = state,
+                load = { calls++; FavoritePage(listOf(item.copy(title = "模拟收藏")), false) })
+        } }
+        rule.onNodeWithText("模拟收藏").assertExists()
+        rule.runOnIdle { show = false }
+        rule.waitForIdle()
+        rule.runOnIdle { show = true }
+        rule.onNodeWithText("模拟收藏").assertExists()
+        rule.runOnIdle { assertEquals(1, calls) }
+        rule.onNodeWithText("刷新").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(2, calls) }
+        rule.onNodeWithText("本机收藏").performScrollTo().performClick()
+        rule.runOnIdle { show = false }
+        rule.waitForIdle()
+        rule.runOnIdle { show = true }
+        rule.onNodeWithText("本机收藏").assertIsSelected()
+        rule.runOnIdle { assertEquals(2, calls) }
+    }
+
+    @Test fun guestNavigationShortcuts() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        rule.setContent { GoofishLiteTheme { GoofishLiteApp(repo) } }
+        rule.onNodeWithTag("nav-MESSAGES").performClick()
+        rule.onNodeWithText("前往登录").performClick()
+        rule.onNodeWithTag("nav-PROFILE").assertIsSelected()
+        rule.onNodeWithTag("nav-FAVORITES").performClick()
+        rule.onNodeWithText("去搜索").performClick()
+        rule.onNodeWithTag("search-input").assertIsFocused()
+    }
+
     @Test fun sellerFilterAndPagination() {
         val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
         val active = GoofishItem("744", "便携显示器", "¥299", itemStatus = 0)

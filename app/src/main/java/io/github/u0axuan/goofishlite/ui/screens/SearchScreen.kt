@@ -113,7 +113,8 @@ fun SearchScreen(
         repository.local.favorites().mapTo(hashSetOf()) { it.id }
     }
     val gridState = browse.grid
-    PrefetchListings(visibleItems, gridState)
+    val positions = remember(visibleItems) { listingPositions(visibleItems) }
+    PrefetchListings(visibleItems, gridState, positions)
     val topSignal = browse.toTop.value
     LaunchedEffect(topSignal) {
         if (topSignal > 0) {
@@ -185,11 +186,11 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(visibleItems.size, loading, hasMore, error, autoPage, submitted, initialQuery) {
+    LaunchedEffect(positions, loading, hasMore, error, autoPage, submitted, initialQuery) {
         if (initialQuery.isNotBlank() || loading || !hasMore || error.isNotBlank() ||
             !autoPage || visibleItems.isEmpty() || submitted.isEmpty()) return@LaunchedEffect
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .first { it >= (visibleItems.size - 2).coerceAtLeast(1) }
+        snapshotFlow { lastListing(positions, gridState.layoutInfo.visibleItemsInfo.map { it.key }) }
+            .first { it >= (visibleItems.size - 3).coerceAtLeast(0) }
         runSearch(false)
     }
 
@@ -390,9 +391,9 @@ fun SearchScreen(
                                 if (hasMore) TextButton(onClick = { runSearch(false) }) { Text(localized("加载更多原始商品","Load more unfiltered items")) }
                             }
                             error.isNotBlank() -> TextButton(onClick = { runSearch(true) }) { Text(localized("重试搜索","Retry search")) }
-                            query.isBlank() -> EmptyState(message = localized("输入商品、品牌或型号开始搜索。","Search by product, brand or model."))
-                            submitted.isBlank() -> EmptyState(message = localized("点击搜索或按键盘搜索键查看结果。","Tap Search to view results."))
-                            else -> EmptyState(message = localized("没有找到匹配商品，试试其他关键词。","No matches. Try different words."))
+                            query.isBlank() -> EmptyState(heading = localized("搜索闲置商品","Find listings"), message = localized("输入商品、品牌或型号开始搜索。","Search by product, brand or model."))
+                            submitted.isBlank() -> EmptyState(heading = localized("准备搜索","Ready to search"), message = localized("点击搜索或按键盘搜索键查看结果。","Tap Search to view results."))
+                            else -> EmptyState(heading = localized("未找到商品","No results"), message = localized("没有找到匹配商品，试试其他关键词。","No matches. Try different words."))
                         }
                     }
                 }
