@@ -207,10 +207,18 @@ fun SearchScreen(
         if (initialQuery.isBlank() && submitted.isNotBlank() && items.isEmpty() && page < 1 && !loading) runSearch()
     }
 
+    val comparing by browse.comparing
+    val picks by browse.picks
+    var showComparison by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = comparing) { browse.endComparison() }
+    if (showComparison && picks.size >= 2) {
+        CompareItems(picks, repository.local) { showComparison = false }
+    }
+    Column(modifier.fillMaxSize()) {
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(productGridMinWidth()),
         state = gridState,
-        modifier = modifier.fillMaxSize().testTag("search-grid"),
+        modifier = Modifier.fillMaxWidth().weight(1f).testTag("search-grid"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalItemSpacing = 12.dp,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -255,6 +263,10 @@ fun SearchScreen(
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             SearchPlans(browse, repository.local, loading) { runSearch() }
+            if (!comparing && visibleItems.isNotEmpty()) TextButton(onClick = {
+                focusManager.clearFocus()
+                browse.comparing.value = true
+            }) { Text(localized("选品对比","Compare")) }
             QualityFilterBar(repository.local, quality, resultSet.folded.size)
                 Folded(resultSet, showAll) { showAll = !showAll }
             if (lens != Lens() || minPrice.isNotBlank() || maxPrice.isNotBlank() || publishDays.isNotBlank() || quickFilters.isNotEmpty() || sortField.isNotBlank()) {
@@ -384,8 +396,10 @@ fun SearchScreen(
             }
         } else {
             items(visibleItems, key = { it.id }) { item ->
-                ProductGridCard(item = item, fresh = item.id in browse.fresh.value, viewed = item.id in viewed, onHide = { hiding = item }, isFavorite = item.id in favoriteIds,
-                    onClick = { selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
+                val selected = picks.any { it.id == item.id }
+                ProductGridCard(item = item, modifier = Modifier.testTag("result-" + item.id), picked = if (comparing) selected else null,
+                    atLimit = comparing && !selected && picks.size >= 4, fresh = item.id in browse.fresh.value, viewed = item.id in viewed, onHide = if (comparing) null else ({ hiding = item }), isFavorite = item.id in favoriteIds,
+                    onClick = { if (comparing) browse.togglePick(item) else selectedItem = item }, onFavoriteClick = { repository.local.toggleFavorite(item); favoriteVersion++ })
             }
             if (hasMore) item(key = "search-more", span = StaggeredGridItemSpan.FullLine) {
                 TextButton(onClick = { runSearch(false) }, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
@@ -393,6 +407,14 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    if (comparing) {
+        ComparisonTray(picks, browse::togglePick, browse::endComparison) {
+            focusManager.clearFocus()
+            showComparison = true
+        }
+    }
     }
 
     if (historyDialog) {

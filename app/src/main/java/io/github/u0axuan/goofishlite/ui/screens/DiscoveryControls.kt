@@ -1,4 +1,6 @@
 package io.github.u0axuan.goofishlite.ui.screens
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import io.github.u0axuan.goofishlite.ui.localized
 
 import androidx.compose.runtime.*
@@ -69,21 +71,68 @@ fun SearchPlans(b:BrowseState, local:LocalDataStore, busy:Boolean, run:()->Unit)
 }
 
 @Composable
-fun CompareItems(items:List<GoofishItem>, local:LocalDataStore, close:()->Unit) {
-    AlertDialog(onDismissRequest=close,title={Text(localized("商品对比 · ","Compare · ")+items.size+localized(" 件"," items"))},text={
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(localized("左右滑动查看，挂牌价不代表成交价。","Swipe sideways. Asking prices are not sale prices."), style=MaterialTheme.typography.bodySmall)
-            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                items.forEach { item ->
-                    Column(Modifier.width(144.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Text(item.title,maxLines=3,minLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Text(localized("挂牌 ","Listed ")+item.price,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-                        Text(item.location.ifBlank{localized("地区未知","Unknown location")},maxLines=1)
-                        Text(item.sellerName.ifBlank{localized("卖家未知","Unknown seller")},maxLines=1)
-                        Text(local.quote(item.id).ifBlank{localized("无核实记录","No records")},style=MaterialTheme.typography.bodySmall)
+fun ComparisonTray(picks: List<GoofishItem>, remove: (GoofishItem) -> Unit, exit: () -> Unit, compare: () -> Unit) {
+    Surface(tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            if (picks.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    picks.forEachIndexed { i, item ->
+                        InputChip(selected = true, onClick = { remove(item) }, shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.semantics { contentDescription = localized("移除","Remove ") + item.title },
+                            label = {
+                                Text("${i + 1} · " + item.title, Modifier.widthIn(max = 104.dp),
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }, trailingIcon = { Text("×") })
                     }
                 }
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = exit) { Text(localized("退出","Exit")) }
+                Text(if (picks.isEmpty()) localized("点选 2–4 件","Pick 2–4") else "${picks.size} / 4",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Button(onClick = compare, enabled = picks.size >= 2, shape = MaterialTheme.shapes.medium) {
+                    Text(localized("查看对比","Compare"))
+                }
+            }
         }
-    },confirmButton={TextButton(onClick=close){Text(localized("完成","Done"))}})
+    }
+}
+
+fun comparisonPrices(items: List<GoofishItem>): Map<String, Long> =
+    items.filterNot { it.multiSkuHint }.mapNotNull { item ->
+        listingCents(item.price)?.let { item.id to it }
+    }.toMap()
+
+@Composable
+fun CompareItems(items: List<GoofishItem>, local: LocalDataStore, close: () -> Unit) {
+    val prices = remember(items) { comparisonPrices(items) }
+    val minimum = prices.values.minOrNull()?.takeIf { prices.size >= 2 }
+    AlertDialog(onDismissRequest = close,
+        title = { Text(localized("商品对比 · ","Compare · ") + items.size) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(localized("按选取时的挂牌价比较，不含运费。多规格及价格不明的商品不计算价差。",
+                    "Listed prices when selected, excluding shipping. Variant and unknown prices are excluded."),
+                    style = MaterialTheme.typography.bodySmall)
+                items.forEachIndexed { i, item ->
+                    HorizontalDivider()
+                    Text("${i + 1} · " + item.title, style = MaterialTheme.typography.titleSmall)
+                    val price = prices[item.id]
+                    val hint = when {
+                        item.multiSkuHint -> localized("请核对规格","Check variants")
+                        price == null -> localized("价格待确认","Unconfirmed")
+                        minimum == null -> ""
+                        price == minimum -> localized("最低挂牌价","Lowest listed")
+                        else -> "+" + formatCents(price - minimum)
+                    }
+                    Text(listOf(item.price, hint).filter { it.isNotBlank() }.joinToString("  ·  "),
+                        style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                    val meta = listOf(item.location, item.sellerName).filter { it.isNotBlank() }.joinToString(" · ")
+                    if (meta.isNotEmpty()) Text(meta)
+                    val record = remember(item.id) { local.quote(item.id) }
+                    if (record.isNotBlank()) Text(record, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = close) { Text(localized("完成","Done")) } })
 }

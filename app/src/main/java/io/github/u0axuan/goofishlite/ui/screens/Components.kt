@@ -270,11 +270,13 @@ fun ProductGridCard(
     showFavorite: Boolean = true,
     onHide: (() -> Unit)? = null,
     fresh: Boolean = false,
-    viewed: Boolean = false
+    viewed: Boolean = false,
+    picked: Boolean? = null,
+    atLimit: Boolean = false
 ) {
     Card(
         modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-            .combinedClickable(onClick = onClick, onLongClickLabel = localized("不感兴趣","Not interested"), onLongClick = onHide),
+            .combinedClickable(enabled = !atLimit, onClick = onClick, onLongClickLabel = localized("不感兴趣","Not interested"), onLongClick = onHide),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
@@ -322,7 +324,17 @@ fun ProductGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                if (picked != null) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.Checkbox(checked = picked, onCheckedChange = null, enabled = !atLimit)
+                        Text(when {
+                            picked -> localized("已选","Selected")
+                            atLimit -> localized("已满 4 件","Limit: 4")
+                            else -> localized("加入对比","Select")
+                        }, style = MaterialTheme.typography.labelMedium)
+                    }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     val context = LocalContext.current
                     IconButton(onClick = { openOriginalItem(context, item.id) }) {
                         Icon(Icons.Outlined.OpenInNew, contentDescription = localized("在闲鱼打开原商品","Open original listing"))

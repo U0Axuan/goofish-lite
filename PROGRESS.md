@@ -145,3 +145,6 @@ SearchScreen 取消旧请求，FavoritesScreen 恢复误删，AlertCenter 持久
 
 ## 0.12.0 · 2027-01-02
 HomeScreen 默认折叠历史和收藏，SearchScreen 支持首页聚焦，Components 优化详情，ItemGallery 双击缩放。ProductUiTest 增加首页预览、输入焦点与复制反馈验证。覆盖安装基线 v0.11.0。
+
+## 0.13.0 · 2027-01-02
+BrowseState 保存当前搜索选择，DiscoveryControls 复用对比页。新增 ComparisonTest 与 compareAcrossSearches，覆盖安装基线 0.12.0。

@@ -15,6 +15,18 @@ import io.github.u0axuan.goofishlite.data.model.GoofishItem
 
 // Owned by a single account and tab. Never serialize a feed into the activity bundle.
 class BrowseState {
+    val comparing = mutableStateOf(false)
+    val picks = mutableStateOf(emptyList<GoofishItem>())
+    fun togglePick(item: GoofishItem) {
+        val current = picks.value
+        if (current.any { it.id == item.id }) picks.value = current.filterNot { it.id == item.id }
+        else if (current.size < 4) picks.value = current + item
+    }
+    fun endComparison() {
+        picks.value = emptyList()
+        comparing.value = false
+    }
+
     val lens = mutableStateOf(Lens())
     val fresh = mutableStateOf(emptySet<String>())
     fun plan() = Watch(query.value.trim(), lens.value, minPrice.value,maxPrice.value,publishDays.value,quickFilters.value,sortField.value,sortValue.value)

@@ -301,10 +301,37 @@ class ProductUiTest {
         } finally { repo.local.removePlan(plan) }
     }
 
+    @Test fun compareAcrossSearches() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val state = BrowseState()
+        val first = GoofishItem("101", "便携显示器", "¥299")
+        val second = GoofishItem("102", "桌面显示器", "¥359")
+        state.items.value = listOf(first)
+        rule.setContent { GoofishLiteTheme { SearchScreen(repo, null, browse = state, onContactSeller = {}) } }
+        rule.onNodeWithText("选品对比").performClick()
+        rule.onNodeWithTag("result-101").performClick()
+        rule.onNodeWithText("查看对比").assertIsNotEnabled()
+        rule.runOnIdle {
+            state.query.value = "显示器"
+            state.items.value = listOf(second)
+        }
+        rule.onNodeWithTag("result-102").performClick()
+        rule.onNodeWithText("查看对比").assertIsEnabled()
+        capture("PICKS")
+        rule.onNodeWithText("查看对比").performClick()
+        rule.onNodeWithText("+¥60", substring = true).assertExists()
+        rule.onNodeWithText("完成").performClick()
+        rule.onNodeWithContentDescription("移除便携显示器").performClick()
+        rule.onNodeWithText("查看对比").assertIsNotEnabled()
+        rule.onNodeWithText("退出").performClick()
+        rule.runOnIdle { assertTrue(state.picks.value.isEmpty()) }
+    }
+
     @Test fun compareTwoListings() {
         val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
-        rule.setContent { GoofishLiteTheme { CompareItems(listOf(item,item.copy(id="456",title="第二件商品",price="¥999")),repo.local) {} } }
-        rule.onNodeWithText("第二件商品").assertExists()
+        rule.setContent { GoofishLiteTheme { CompareItems(listOf(item,item.copy(id="456",title="第二件商品",price="¥999",multiSkuHint=false)),repo.local) {} } }
+        rule.onNodeWithText("第二件商品", substring = true).assertExists()
+        rule.onNodeWithText("请核对规格", substring = true).assertExists()
         capture("COMPARE")
     }
 
