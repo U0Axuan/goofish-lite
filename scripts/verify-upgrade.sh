@@ -1,5 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Handle only the stock launcher ANR on the disposable CI emulator.
+# Never dismiss failures from this app or other processes.
+dismiss_launcher_anr() {
+    adb shell uiautomator dump /sdcard/launcher-window.xml >/dev/null || return 0
+    adb exec-out cat /sdcard/launcher-window.xml > "$RUNNER_TEMP/launcher-window.xml"
+    local point
+    point=$(python3 - "$RUNNER_TEMP/launcher-window.xml" <<'PYCODE'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1])
+if any("Pixel Launcher isn’t responding" in n.get("text","").replace("'", "’") for n in root.iter("node")):
+    for node in root.iter("node"):
+        if node.get("resource-id") == "android:id/aerr_close" and node.get("package") == "android":
+            x,y,r,b = map(int, re.findall(r"\d+", node.get("bounds")))
+            print((x+r)//2, (y+b)//2)
+            break
+PYCODE
+    )
+    if [[ -n "$point" ]]; then
+        echo "Closing stock Pixel Launcher ANR on test emulator"
+        adb shell input tap $point
+        sleep 2
+    fi
+}
+dismiss_launcher_anr
 gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
 adb pull /sdcard/Pictures/GoofishTests ui-captures
 for name in HOME SEARCH FAVORITES MESSAGES PROFILE LISTING LARGE SKU WATCH COMPARE ENGLISH LICENSE DROPS ALERTS UNDO PREVIEW ACTIONS PICKS VARIANT INBOX TIMELINE SELLER SELLREVIEW; do test -s "ui-captures/$name.png"; done
@@ -16,6 +40,7 @@ adb shell dumpsys package io.github.u0axuan.goofishlite > "$RUNNER_TEMP/stable-i
 grep -Eq 'versionCode=26([[:space:]]|$)' "$RUNNER_TEMP/stable-installed.txt"
 grep -Fq 'versionName=0.17.1' "$RUNNER_TEMP/stable-installed.txt"
 echo "Signed stable to stable in-place installation verified"
+dismiss_launcher_anr
 adb shell am force-stop io.github.u0axuan.goofishlite
 adb shell am start -W -n io.github.u0axuan.goofishlite/.MainActivity | tee "$RUNNER_TEMP/cold.txt"
 grep -q "Status: ok" "$RUNNER_TEMP/cold.txt"
@@ -24,6 +49,10 @@ for attempt in {1..6}; do
     sleep 2
     adb shell uiautomator dump /sdcard/release-window.xml >/dev/null || continue
     adb exec-out cat /sdcard/release-window.xml > "$RUNNER_TEMP/release-window.xml"
+    if grep -Fq 'Pixel Launcher' "$RUNNER_TEMP/release-window.xml"; then
+        dismiss_launcher_anr
+        continue
+    fi
     if grep -Fq 'package="io.github.u0axuan.goofishlite"' "$RUNNER_TEMP/release-window.xml" &&
        grep -Fq '首页' "$RUNNER_TEMP/release-window.xml"; then
         adb exec-out screencap -p > ui-captures/RELEASE.png
@@ -31,5 +60,8 @@ for attempt in {1..6}; do
         exit 0
     fi
 done
+adb exec-out screencap -p > ui-captures/RELEASE-FAILED.png
+adb logcat -b crash -d -t 100 || true
+adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
 echo "Optimized app did not render its home screen" >&2
 exit 1
