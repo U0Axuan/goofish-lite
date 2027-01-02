@@ -327,9 +327,35 @@ class ProductUiTest {
         rule.runOnIdle { assertTrue(state.picks.value.isEmpty()) }
     }
 
+    @Test fun compareActualOption() {
+        val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
+        val phone = item.copy(id = "98176", title = "手机与配件")
+        val other = GoofishItem("98177", "另一台手机", "¥2299")
+        try {
+            rule.setContent { GoofishLiteTheme {
+                CompareItems(listOf(phone, other), repo, load = { ItemDetail(it, sku = summary) }) {}
+            } }
+            rule.onNodeWithTag("inspect-98176").performClick()
+            rule.onNode(hasText("型号：手机整机") and hasClickAction()).performScrollTo().performClick()
+            rule.onNodeWithText("按此规格对比", substring = true).performScrollTo().performClick()
+            rule.onNodeWithText("已选 · 型号：手机整机").assertExists()
+            rule.onNodeWithText("¥2399  ·  +¥100").assertExists()
+            rule.onNodeWithText("+¥100", substring = true).assertExists()
+            rule.onAllNodesWithText("收藏")[0].performClick()
+            rule.onNodeWithText("已收藏").assertExists()
+            assertTrue(repo.local.isFavorite(phone.id))
+            capture("VARIANT")
+            rule.onNodeWithText("清除规格").performScrollTo().performClick()
+            rule.onNodeWithText("+¥100", substring = true).assertDoesNotExist()
+        } finally {
+            repo.local.removeLocal(setOf(phone.id), false)
+            repo.local.removeLocal(setOf(phone.id), true)
+        }
+    }
+
     @Test fun compareTwoListings() {
         val repo = GoofishRepository(InstrumentationRegistry.getInstrumentation().targetContext)
-        rule.setContent { GoofishLiteTheme { CompareItems(listOf(item,item.copy(id="456",title="第二件商品",price="¥999",multiSkuHint=false)),repo.local) {} } }
+        rule.setContent { GoofishLiteTheme { CompareItems(listOf(item,item.copy(id="456",title="第二件商品",price="¥999",multiSkuHint=false)),repo) {} } }
         rule.onNodeWithText("第二件商品", substring = true).assertExists()
         rule.onNodeWithText("请核对规格", substring = true).assertExists()
         capture("COMPARE")

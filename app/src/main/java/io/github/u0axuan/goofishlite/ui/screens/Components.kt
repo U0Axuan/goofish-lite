@@ -162,7 +162,10 @@ fun ItemDetailSheet(
     onDismiss: () -> Unit,
     onFavoriteChanged: () -> Unit,
     isLoggedIn: Boolean = false,
-    onContactSeller: (GoofishItem) -> Unit = {}
+    onContactSeller: (GoofishItem) -> Unit = {},
+    loadDetail: suspend (GoofishItem) -> ItemDetail = { repository.api.getItemDetail(it) },
+    onLoaded: (ItemDetail) -> Unit = {},
+    useOption: ((io.github.u0axuan.goofishlite.data.model.ItemSku) -> Unit)? = null
 ) {
     var detail by remember(item.id) { mutableStateOf<ItemDetail?>(null) }
     var error by remember(item.id) { mutableStateOf("") }
@@ -174,8 +177,8 @@ fun ItemDetailSheet(
         loading = true
         error = ""
         if (attempt == 0) repository.local.addViewedItem(item)
-        runCatching { repository.api.getItemDetail(item) }
-            .onSuccess { detail = it; repository.local.observePrice(it.item, it.sku) }
+        runCatching { loadDetail(item) }
+            .onSuccess { detail = it; repository.local.observePrice(it.item, it.sku); onLoaded(it) }
             .onFailure { error = it.message ?: localized("请检查网络","Check your connection") }
         loading = false
     }
@@ -224,7 +227,7 @@ fun ItemDetailSheet(
                 }
             }
             Text(detail?.item?.title ?: item.title, style = MaterialTheme.typography.titleMedium)
-            SkuPricePanel(detail?.item ?: item, detail?.sku)
+            SkuPricePanel(detail?.item ?: item, detail?.sku, useOption = useOption)
             val images = detail?.images.orEmpty().ifEmpty { listOf(item.imageUrl) }
             ItemGallery(images, detail?.item?.title ?: item.title)
             val record = remember(detail) { repository.local.quote(item.id) }

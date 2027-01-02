@@ -212,7 +212,10 @@ fun SearchScreen(
     var showComparison by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = comparing) { browse.endComparison() }
     if (showComparison && picks.size >= 2) {
-        CompareItems(picks, repository.local) { showComparison = false }
+        CompareItems(picks, repository, user != null, onContactSeller) {
+            favoriteVersion++
+            showComparison = false
+        }
     }
     Column(modifier.fillMaxSize()) {
     LazyVerticalStaggeredGrid(

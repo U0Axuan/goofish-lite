@@ -11,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import io.github.u0axuan.goofishlite.data.repository.GoofishRepository
 import io.github.u0axuan.goofishlite.data.model.*
 import io.github.u0axuan.goofishlite.data.storage.LocalDataStore
 
@@ -98,39 +100,92 @@ fun ComparisonTray(picks: List<GoofishItem>, remove: (GoofishItem) -> Unit, exit
     }
 }
 
-fun comparisonPrices(items: List<GoofishItem>): Map<String, Long> =
-    items.filterNot { it.multiSkuHint }.mapNotNull { item ->
-        listingCents(item.price)?.let { item.id to it }
+fun ItemSku.canCompare() = (quantity ?: 0) > 0 && (cents ?: 0L) > 0
+
+fun comparisonPrices(items: List<GoofishItem>, options: Map<String, ItemSku> = emptyMap()): Map<String, Long> =
+    items.mapNotNull { item ->
+        val option = options[item.id]
+        val price = when {
+            option != null -> option.takeIf { it.canCompare() }?.cents
+            item.multiSkuHint -> null
+            else -> listingCents(item.price)
+        }
+        price?.let { item.id to it }
     }.toMap()
 
 @Composable
-fun CompareItems(items: List<GoofishItem>, local: LocalDataStore, close: () -> Unit) {
-    val prices = remember(items) { comparisonPrices(items) }
+fun CompareItems(items: List<GoofishItem>, repo: GoofishRepository, logged: Boolean = false,
+                 contact: (GoofishItem) -> Unit = {},
+                 load: suspend (GoofishItem) -> ItemDetail = { repo.api.getItemDetail(it) },
+                 close: () -> Unit) {
+    val local = repo.local
+    val options = remember { mutableStateMapOf<String, ItemSku>() }
+    val resolved = remember { mutableStateMapOf<String, GoofishItem>() }
+    var active by remember { mutableStateOf<GoofishItem?>(null) }
+    var saved by remember { mutableStateOf(local.favorites().map { it.id }.toSet()) }
+    val scroll = rememberScrollState()
+    val current = items.map { resolved[it.id] ?: it }
+    val prices = comparisonPrices(current, options)
     val minimum = prices.values.minOrNull()?.takeIf { prices.size >= 2 }
+    active?.let { entry ->
+        ItemDetailSheet(entry, repo, onDismiss = { active = null },
+            onFavoriteChanged = { saved = local.favorites().map { it.id }.toSet() },
+            isLoggedIn = logged, onContactSeller = { close(); contact(it) }, loadDetail = load,
+            onLoaded = { detail ->
+                val variants = detail.sku.status == SkuStatus.MULTIPLE || detail.sku.rows.size > 1 ||
+                    (entry.multiSkuHint && detail.sku.status != SkuStatus.SINGLE)
+                resolved[entry.id] = detail.item.copy(multiSkuHint = variants)
+                val previous = options[entry.id]
+                if (previous != null && previous !in detail.sku.rows) options.remove(entry.id)
+            },
+            useOption = { option ->
+                if (option.canCompare()) {
+                    options[entry.id] = option
+                    active = null
+                }
+            })
+        return
+    }
     AlertDialog(onDismissRequest = close,
         title = { Text(localized("商品对比 · ","Compare · ") + items.size) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(localized("按选取时的挂牌价比较，不含运费。多规格及价格不明的商品不计算价差。",
-                    "Listed prices when selected, excluding shipping. Variant and unknown prices are excluded."),
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(localized("按已选规格或单品挂牌价比较，不含运费。未选规格的多规格商品不计价差。",
+                    "Selected options or listed prices, excluding shipping. Choose a variant to include it."),
                     style = MaterialTheme.typography.bodySmall)
-                items.forEachIndexed { i, item ->
+                current.forEachIndexed { i, item ->
                     HorizontalDivider()
                     Text("${i + 1} · " + item.title, style = MaterialTheme.typography.titleSmall)
+                    val option = options[item.id]
                     val price = prices[item.id]
                     val hint = when {
-                        item.multiSkuHint -> localized("请核对规格","Check variants")
+                        option == null && item.multiSkuHint -> localized("请核对规格","Check variants")
                         price == null -> localized("价格待确认","Unconfirmed")
                         minimum == null -> ""
-                        price == minimum -> localized("最低挂牌价","Lowest listed")
+                        price == minimum -> localized("最低价","Lowest")
                         else -> "+" + formatCents(price - minimum)
                     }
-                    Text(listOf(item.price, hint).filter { it.isNotBlank() }.joinToString("  ·  "),
+                    if (option != null) Text(localized("已选 · ","Option · ") + option.label)
+                    Text(listOf(option?.priceText ?: item.price, hint).filter { it.isNotBlank() }.joinToString("  ·  "),
                         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     val meta = listOf(item.location, item.sellerName).filter { it.isNotBlank() }.joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta)
                     val record = remember(item.id) { local.quote(item.id) }
                     if (record.isNotBlank()) Text(record, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        TextButton(modifier = Modifier.testTag("inspect-" + item.id), onClick = { active = item }) {
+                            Text(if (item.multiSkuHint) localized("详情与规格","Details & options") else localized("查看详情","Details"))
+                        }
+                        if (item.id !in saved) {
+                            TextButton(onClick = {
+                                if (!local.isFavorite(item.id)) local.toggleFavorite(item)
+                                saved = local.favorites().map { it.id }.toSet()
+                            }) { Text(localized("收藏","Save")) }
+                        } else TextButton(enabled = false, onClick = {}) { Text(localized("已收藏","Saved")) }
+                        if (option != null) TextButton(onClick = { options.remove(item.id) }) {
+                            Text(localized("清除规格","Reset option"))
+                        }
+                    }
                 }
             }
         },

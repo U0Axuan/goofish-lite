@@ -148,3 +148,6 @@ HomeScreen 默认折叠历史和收藏，SearchScreen 支持首页聚焦，Compo
 
 ## 0.13.0 · 2027-01-02
 BrowseState 保存当前搜索选择，DiscoveryControls 复用对比页。新增 ComparisonTest 与 compareAcrossSearches，覆盖安装基线 0.12.0。
+
+## 0.14.0 · 2027-01-02
+CompareItems 共享规格与详情路径。ComparisonTest 检查库存和非正价格，compareActualOption 模拟手机与配件的价差、收藏和清除。升级基线 0.13.0。

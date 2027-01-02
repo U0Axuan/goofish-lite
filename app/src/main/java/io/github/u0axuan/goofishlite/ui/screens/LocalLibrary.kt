@@ -50,7 +50,11 @@ fun LocalLibrary(repo: GoofishRepository, history: Boolean, logged: Boolean,
         }
     }
     var comparing by remember { mutableStateOf(false) }
-    if (comparing) CompareItems(rows.values.flatten().filter { it.id in ids },repo.local) { comparing = false }
+    if (comparing) CompareItems(rows.values.flatten().filter { it.id in ids }, repo, logged, contact) {
+        comparing = false
+        if (!history) ids = ids.intersect(repo.local.favorites().map { it.id }.toSet())
+        version++
+    }
     BackHandler { close() }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth()) {

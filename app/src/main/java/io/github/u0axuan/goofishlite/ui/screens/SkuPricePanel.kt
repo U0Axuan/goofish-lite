@@ -26,7 +26,7 @@ fun ListingPrice(item: GoofishItem, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SkuPricePanel(item: GoofishItem, summary: SkuSummary?, modifier: Modifier = Modifier) {
+fun SkuPricePanel(item: GoofishItem, summary: SkuSummary?, modifier: Modifier = Modifier, useOption: ((ItemSku) -> Unit)? = null) {
     var selected by remember(item.id, summary) { mutableStateOf<Int?>(null) }
     Column(modifier.fillMaxWidth().testTag("sku-panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val selectedRow = selected?.let { summary?.rows?.getOrNull(it) }
@@ -49,6 +49,14 @@ fun SkuPricePanel(item: GoofishItem, summary: SkuSummary?, modifier: Modifier = 
             Text(localized("选择实际规格（","Choose option (") + summary.rows.size + localized(" 项）"," items)"), style = MaterialTheme.typography.titleMedium)
             if (range == null) Text(localized("部分规格价格或库存未返回，无法确认完整价格区间。","Details incomplete. The full range is unknown."),
                 style = MaterialTheme.typography.bodySmall)
+            if (useOption != null && selectedRow != null) {
+                if (selectedRow.canCompare()) {
+                    Button(onClick = { useOption(selectedRow) }, modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium) {
+                        Text(localized("按此规格对比","Compare this option") + " · " + selectedRow.priceText)
+                    }
+                } else Text(localized("价格或库存不明确，暂不能用于对比。","Price or stock unavailable for comparison."))
+            }
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 summary.rows.forEachIndexed { i, sku ->
                     val available = sku.quantity != 0
