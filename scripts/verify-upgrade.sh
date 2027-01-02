@@ -5,10 +5,14 @@ set -euo pipefail
 dismiss_launcher_anr() {
     adb shell uiautomator dump /sdcard/launcher-window.xml >/dev/null || return 0
     adb exec-out cat /sdcard/launcher-window.xml > "$RUNNER_TEMP/launcher-window.xml"
+    grep -Fq "Pixel Launcher" "$RUNNER_TEMP/launcher-window.xml" || return 0
     local point
     point=$(python3 - "$RUNNER_TEMP/launcher-window.xml" <<'PYCODE'
 import re, sys, xml.etree.ElementTree as ET
-root = ET.parse(sys.argv[1])
+try:
+    root = ET.parse(sys.argv[1])
+except ET.ParseError:
+    sys.exit(0)
 if any("Pixel Launcher isn’t responding" in n.get("text","").replace("'", "’") for n in root.iter("node")):
     for node in root.iter("node"):
         if node.get("resource-id") == "android:id/aerr_close" and node.get("package") == "android":
@@ -23,6 +27,8 @@ PYCODE
         sleep 2
     fi
 }
+adb shell input keyevent KEYCODE_HOME
+sleep 5
 dismiss_launcher_anr
 gradle :app:connectedDebugAndroidTest --max-workers=2 --no-parallel --stacktrace
 adb pull /sdcard/Pictures/GoofishTests ui-captures
