@@ -163,3 +163,7 @@ FavoritesState、InboxState 和主页滚动位置按账号隔离。TabStateTest 
 
 ## 0.17.1 · 2027-01-02
 正式版精简，scripts/check-apk-size.py 比较签名 APK，验证 DEX、Worker、许可文件和下载体积。升级基线 v0.17.0，升级后检查正式版首页。
+
+## 2027-01-02 上游致谢
+
+README 已补充三个上游项目的链接与致谢，已对照接入文档、SKU 记录和第三方声明核查。

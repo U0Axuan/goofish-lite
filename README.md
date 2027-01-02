@@ -2,6 +2,18 @@
 
 独立运行的非官方 Android 闲鱼轻客户端。当前发行目标 **0.17.1**。[下载正式版](https://github.com/U0Axuan/goofish-lite/releases/latest)
 
+## 上游项目与致谢
+
+感谢以下项目的作者和贡献者公开研究成果与技术文档，帮助我们理解闲鱼的商品数据和消息协议。
+
+| 项目 | Goofish Lite 参考的内容 |
+| --- | --- |
+| [11273/goofish-client](https://github.com/11273/goofish-client) | 商品规格（SKU）的价格单位与闲鱼接口协议 |
+| [cv-cat/catbus](https://github.com/cv-cat/catbus) | 闲鱼通信协议的公开研究资料 |
+| [DoLovya/pyxianyu](https://github.com/DoLovya/pyxianyu) | [即时消息协议文档](https://github.com/DoLovya/pyxianyu/blob/main/docs/protocol_ws_im.md)中的消息格式 |
+
+Goofish Lite 的 Android 消息功能使用 Kotlin 独立实现。另感谢 AndroidX、Kotlin、Coil、ZXing、OkHttp 和 Okio 的维护者。详见[接入与参考资料](docs/INTEGRATION.md)和[第三方许可声明](THIRD_PARTY_NOTICES.md)。
+
 ## 切换页面时保留浏览进度
 
 - 在同一账号、同一次应用运行中，切换标签后保留收藏来源、筛选和列表位置。本机收藏与账号收藏分别记忆位置。
